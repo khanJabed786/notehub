@@ -2,6 +2,8 @@ using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
 using System.Net;
+using Cloudinary = CloudinaryDotNet.Cloudinary;
+using CloudinaryAccount = CloudinaryDotNet.Account;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using NoteHub.Infrastructure.Services;
@@ -10,6 +12,27 @@ namespace NoteHub.Tests;
 
 public class RazorpayAndPolicyTests
 {
+    [Fact]
+    public void CloudinaryPrivateRawDownloadUsesExpiringSignedApiUrl()
+    {
+        var cloudinary = new Cloudinary(new CloudinaryAccount("test-cloud", "test-key", "test-secret"));
+        var url = cloudinary.DownloadPrivate(
+            "notehub/notes/example.pdf",
+            attachment: false,
+            format: null,
+            type: "authenticated",
+            expiresAt: DateTimeOffset.UtcNow.AddMinutes(2).ToUnixTimeSeconds(),
+            resourceType: "raw",
+            transformation: null,
+            targetFilename: null);
+        var uri = new Uri(url);
+
+        Assert.Equal("/v1_1/test-cloud/raw/download", uri.AbsolutePath);
+        Assert.Contains("expires_at=", uri.Query);
+        Assert.Contains("signature=", uri.Query);
+        Assert.Contains("type=authenticated", uri.Query);
+    }
+
     [Fact]
     public void CheckoutSignatureIsVerifiedServerSide()
     {

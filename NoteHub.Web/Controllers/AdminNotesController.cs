@@ -65,15 +65,14 @@ public sealed class AdminNotesController(
         {
             return NotFound();
         }
-        var pdfPath = pdfStorage.ResolveAbsolutePath(note.PrivatePdfPath);
-        if (!System.IO.File.Exists(pdfPath))
+        if (!await pdfStorage.ExistsAsync(note.PrivatePdfPath, cancellationToken))
         {
             return NotFound();
         }
 
         Response.Headers["Cache-Control"] = "no-store";
         Response.Headers["Content-Disposition"] = "inline";
-        return File(System.IO.File.OpenRead(pdfPath), "application/pdf");
+        return File(await pdfStorage.OpenReadAsync(note.PrivatePdfPath, cancellationToken), "application/pdf");
     }
 
     [HttpPost("{id:guid}/Verify")]
@@ -86,7 +85,7 @@ public sealed class AdminNotesController(
             return NotFound();
         }
         if (string.IsNullOrWhiteSpace(note.PrivatePdfPath) ||
-            !System.IO.File.Exists(pdfStorage.ResolveAbsolutePath(note.PrivatePdfPath)))
+            !await pdfStorage.ExistsAsync(note.PrivatePdfPath, cancellationToken))
         {
             TempData["ErrorMessage"] = "Cannot verify: the private PDF file is missing.";
             return RedirectToAction(nameof(Index));
@@ -273,11 +272,7 @@ public sealed class AdminNotesController(
                     }
                     if (model.Pdf is not null && previousPdfPath is not null && previousPdfHash != note.Sha256)
                     {
-                        var oldPdf = pdfStorage.ResolveAbsolutePath(previousPdfPath);
-                        if (System.IO.File.Exists(oldPdf))
-                        {
-                            System.IO.File.Delete(oldPdf);
-                        }
+                        await pdfStorage.DeleteAsync(previousPdfPath, cancellationToken);
                     }
                     await auditLogs.WriteAsync("NoteUpdated", User.Identity?.Name, "Note", note.Id.ToString(), note.Title,
                         HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown");
@@ -325,11 +320,7 @@ public sealed class AdminNotesController(
         await db.SaveChangesAsync(cancellationToken);
         if (!string.IsNullOrWhiteSpace(storedPdf))
         {
-            var pdfPath = pdfStorage.ResolveAbsolutePath(storedPdf);
-            if (System.IO.File.Exists(pdfPath))
-            {
-                System.IO.File.Delete(pdfPath);
-            }
+            await pdfStorage.DeleteAsync(storedPdf, cancellationToken);
         }
         if (!string.IsNullOrWhiteSpace(note.UpiQrImagePath))
         {

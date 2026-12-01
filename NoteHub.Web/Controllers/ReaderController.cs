@@ -25,7 +25,7 @@ public sealed class ReaderController(
                 x.Id == id && x.IsPublished && x.Branch.IsActive && x.Semester.IsActive && x.Subject.IsActive,
                 cancellationToken);
         if (note is null || string.IsNullOrWhiteSpace(note.PrivatePdfPath) ||
-            !System.IO.File.Exists(pdfStorage.ResolveAbsolutePath(note.PrivatePdfPath)))
+            !await pdfStorage.ExistsAsync(note.PrivatePdfPath, cancellationToken))
         {
             return NotFound();
         }
@@ -81,13 +81,12 @@ public sealed class ReaderController(
             return NotFound();
         }
 
-        var pdfPath = pdfStorage.ResolveAbsolutePath(note.PrivatePdfPath);
-        if (!System.IO.File.Exists(pdfPath))
+        if (!await pdfStorage.ExistsAsync(note.PrivatePdfPath, cancellationToken))
         {
             return NotFound();
         }
 
-        var stream = System.IO.File.Open(pdfPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+        var stream = await pdfStorage.OpenReadAsync(note.PrivatePdfPath, cancellationToken);
         Response.Headers["Cache-Control"] = "no-store, no-cache, must-revalidate";
         Response.Headers["Pragma"] = "no-cache";
         Response.Headers["Content-Disposition"] = "inline";

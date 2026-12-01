@@ -5,6 +5,10 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using NoteHub.Infrastructure.Data;
+using CloudinaryDotNet;
+using CloudinaryDotNet.Actions;
+using System.Net;
+using Microsoft.Extensions.Hosting;
 
 namespace NoteHub.Infrastructure.Services;
 
@@ -14,6 +18,9 @@ public interface IPdfStorageService
 {
     Task<PdfValidationResult> ValidateAndStoreAsync(IFormFile file, bool quarantine, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<ZipPdfResult>> ExtractPdfEntriesAsync(IFormFile zip, string quarantineRoot, CancellationToken cancellationToken = default);
+    Task<bool> ExistsAsync(string storedPath, CancellationToken cancellationToken = default);
+    Task<Stream> OpenReadAsync(string storedPath, CancellationToken cancellationToken = default);
+    Task DeleteAsync(string storedPath, CancellationToken cancellationToken = default);
     string ResolveAbsolutePath(string storedPath);
 }
 
@@ -22,12 +29,15 @@ public sealed record ZipPdfResult(string FileName, byte[] Content, string? Error
 public sealed class PdfStorageService(
     IConfiguration configuration,
     NoteHubDbContext db,
-    IWebHostEnvironment environment) : IPdfStorageService
+    IWebHostEnvironment environment,
+    IHttpClientFactory httpClientFactory) : IPdfStorageService
 {
     private const long MaxPdfBytes = 25 * 1024 * 1024;
     private const long MaxZipBytes = 100 * 1024 * 1024;
     private const int MaxZipEntries = 500;
     private const long MaxUncompressedBytes = 250 * 1024 * 1024;
+    private const string CloudinaryPathPrefix = "cloudinary:";
+    private readonly Cloudinary? cloudinary = CreateCloudinary(configuration, environment);
 
     public async Task<PdfValidationResult> ValidateAndStoreAsync(IFormFile file, bool quarantine, CancellationToken cancellationToken = default)
     {
@@ -61,6 +71,26 @@ public sealed class PdfStorageService(
         }
 
         stream.Position = 0;
+        if (cloudinary is not null)
+        {
+            var publicId = $"notehub/{(quarantine ? "quarantine" : "notes")}/{Guid.NewGuid():N}.pdf";
+            var upload = new RawUploadParams
+            {
+                File = new FileDescription(Path.GetFileName(file.FileName), stream),
+                PublicId = publicId,
+                Type = "authenticated",
+                AccessMode = "authenticated",
+                Overwrite = false,
+                UseFilename = false
+            };
+            var result = await cloudinary.UploadAsync(upload, cancellationToken: cancellationToken);
+            if (result.Error is not null || string.IsNullOrWhiteSpace(result.PublicId))
+            {
+                throw new InvalidOperationException($"Cloudinary PDF upload failed: {result.Error?.Message ?? "No asset ID was returned."}");
+            }
+            return new(true, hex, CloudinaryPathPrefix + result.PublicId, null);
+        }
+
         var root = ResolveAbsolutePath(Path.Combine(
             configuration["PrivateStorage:Root"] ?? "App_Data/private",
             quarantine ? "quarantine" : "notes"));
@@ -69,15 +99,169 @@ public sealed class PdfStorageService(
         var fullPath = Path.Combine(root, relativeName);
         await using var destination = new FileStream(fullPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
         await stream.CopyToAsync(destination, cancellationToken);
-
         return new(true, hex, Path.GetFullPath(fullPath), null);
+    }
+
+    public async Task<bool> ExistsAsync(string storedPath, CancellationToken cancellationToken = default)
+    {
+        if (!IsCloudinaryPath(storedPath))
+        {
+            return File.Exists(ResolveAbsolutePath(storedPath));
+        }
+
+        try
+        {
+            await using var stream = await OpenReadAsync(storedPath, cancellationToken);
+            return true;
+        }
+        catch (FileNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    public async Task<Stream> OpenReadAsync(string storedPath, CancellationToken cancellationToken = default)
+    {
+        if (!IsCloudinaryPath(storedPath))
+        {
+            return new FileStream(ResolveAbsolutePath(storedPath), FileMode.Open, FileAccess.Read, FileShare.Read);
+        }
+        if (cloudinary is null)
+        {
+            throw new InvalidOperationException("Cloudinary storage is not configured for this application.");
+        }
+
+        var publicId = storedPath[CloudinaryPathPrefix.Length..];
+        var expiresAt = DateTimeOffset.UtcNow.AddMinutes(2).ToUnixTimeSeconds();
+        var signedUrl = cloudinary.DownloadPrivate(
+            publicId,
+            attachment: false,
+            format: null,
+            type: "authenticated",
+            expiresAt: expiresAt,
+            resourceType: "raw",
+            transformation: null,
+            targetFilename: null);
+        var response = await httpClientFactory.CreateClient().GetAsync(
+            signedUrl,
+            HttpCompletionOption.ResponseHeadersRead,
+            cancellationToken);
+        if (response.StatusCode == HttpStatusCode.NotFound)
+        {
+            response.Dispose();
+            throw new FileNotFoundException("The private PDF was not found in Cloudinary.", publicId);
+        }
+        try
+        {
+            response.EnsureSuccessStatusCode();
+            return new ResponseOwnedStream(
+                await response.Content.ReadAsStreamAsync(cancellationToken),
+                response);
+        }
+        catch
+        {
+            response.Dispose();
+            throw;
+        }
+    }
+
+    public async Task DeleteAsync(string storedPath, CancellationToken cancellationToken = default)
+    {
+        if (!IsCloudinaryPath(storedPath))
+        {
+            var path = ResolveAbsolutePath(storedPath);
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+            return;
+        }
+        if (cloudinary is null)
+        {
+            throw new InvalidOperationException("Cloudinary storage is not configured for this application.");
+        }
+
+        var result = await cloudinary.DestroyAsync(new DeletionParams(storedPath[CloudinaryPathPrefix.Length..])
+        {
+            ResourceType = ResourceType.Raw,
+            Type = "authenticated"
+        });
+        if (result.Error is not null)
+        {
+            throw new InvalidOperationException($"Cloudinary PDF deletion failed: {result.Error.Message}");
+        }
     }
 
     public string ResolveAbsolutePath(string storedPath)
     {
+        if (IsCloudinaryPath(storedPath))
+        {
+            throw new InvalidOperationException("Cloudinary asset identifiers are not local file paths.");
+        }
         return Path.IsPathRooted(storedPath)
             ? Path.GetFullPath(storedPath)
             : Path.GetFullPath(storedPath, environment.ContentRootPath);
+    }
+
+    private static bool IsCloudinaryPath(string storedPath) =>
+        storedPath.StartsWith(CloudinaryPathPrefix, StringComparison.Ordinal);
+
+    private static Cloudinary? CreateCloudinary(IConfiguration configuration, IWebHostEnvironment environment)
+    {
+        var cloudName = configuration["Cloudinary:CloudName"];
+        var apiKey = configuration["Cloudinary:ApiKey"];
+        var apiSecret = configuration["Cloudinary:ApiSecret"];
+        var configuredCount = new[] { cloudName, apiKey, apiSecret }.Count(value => !string.IsNullOrWhiteSpace(value));
+        if (configuredCount == 0)
+        {
+            if (!string.Equals(environment.EnvironmentName, Environments.Development, StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException("Cloudinary:CloudName, Cloudinary:ApiKey, and Cloudinary:ApiSecret must be configured outside Development.");
+            }
+            return null;
+        }
+        if (configuredCount != 3)
+        {
+            throw new InvalidOperationException("Cloudinary requires CloudName, ApiKey, and ApiSecret to be configured together.");
+        }
+
+        return new Cloudinary(new Account(cloudName, apiKey, apiSecret));
+    }
+
+    private sealed class ResponseOwnedStream(Stream inner, HttpResponseMessage response) : Stream
+    {
+        public override bool CanRead => inner.CanRead;
+        public override bool CanSeek => inner.CanSeek;
+        public override bool CanWrite => inner.CanWrite;
+        public override long Length => inner.Length;
+        public override long Position { get => inner.Position; set => inner.Position = value; }
+
+        public override void Flush() => inner.Flush();
+        public override int Read(byte[] buffer, int offset, int count) => inner.Read(buffer, offset, count);
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
+            inner.ReadAsync(buffer, cancellationToken);
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
+            inner.ReadAsync(buffer, offset, count, cancellationToken);
+        public override long Seek(long offset, SeekOrigin origin) => inner.Seek(offset, origin);
+        public override void SetLength(long value) => inner.SetLength(value);
+        public override void Write(byte[] buffer, int offset, int count) => inner.Write(buffer, offset, count);
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                inner.Dispose();
+                response.Dispose();
+            }
+            base.Dispose(disposing);
+        }
+
+        public override async ValueTask DisposeAsync()
+        {
+            await inner.DisposeAsync();
+            response.Dispose();
+            GC.SuppressFinalize(this);
+        }
     }
 
     public async Task<IReadOnlyList<ZipPdfResult>> ExtractPdfEntriesAsync(IFormFile zip, string quarantineRoot, CancellationToken cancellationToken = default)

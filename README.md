@@ -41,6 +41,7 @@ Do not enable `/Admin/Setup` outside Development. Create the initial administrat
 
 Bulk upload accepts up to 25 individual PDF files per batch. ZIP archives are not accepted. Uploaded PDFs remain private until reviewed and published.
 Subjects can be entered manually during uploads; a new name is added to the selected branch and semester, while an existing matching subject is reused. PDFs are checked for type, signature, size, and duplicate content.
+In Development, PDFs use local private storage. In non-Development environments, configure `Cloudinary:CloudName`, `Cloudinary:ApiKey`, and `Cloudinary:ApiSecret`; PDFs are stored as authenticated Cloudinary raw assets and streamed through NoteHub's protected routes. Never configure uploaded learning material as public.
 
 ## Phase 5 notes library
 
@@ -86,6 +87,10 @@ The checkout depends on valid Razorpay credentials and an HTTPS webhook endpoint
 Direct UPI transfers use an admin-configured UPI ID or QR and remain pending until an administrator checks the transaction reference. A direct `upi://` link only opens an installed UPI app on supported phones; desktop users should scan the QR with a phone. Direct UPI cannot be automatically confirmed unless it is processed through a payment gateway.
 
 Ads are displayed only for enabled placements with a valid AdSense publisher ID (`ca-pub-...`) and numeric ad unit ID in `/Admin/Ads`. AdSense account approval and publisher details are external prerequisites; placeholders do not generate ads.
+
+## Production storage and deployment
+
+See [DEPLOYMENT.md](./DEPLOYMENT.md) for Vercel Container deployment, Neon PostgreSQL configuration, Cloudinary secrets, migrations, and backup requirements. A newly created production database does not automatically include local records or local PDF files.
 
 ## Prerequisites
 

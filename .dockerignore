@@ -3,6 +3,7 @@
 .vscode
 **/bin
 **/obj
+**/artifacts
 **/node_modules
 **/App_Data
 .env

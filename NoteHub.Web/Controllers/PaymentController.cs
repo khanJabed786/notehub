@@ -47,10 +47,8 @@ public sealed class PaymentController(
 
         if (note.DownloadPrice <= 0)
         {
-            var pdfPath = string.IsNullOrWhiteSpace(note.PrivatePdfPath)
-                ? null
-                : pdfStorage.ResolveAbsolutePath(note.PrivatePdfPath);
-            if (pdfPath is null || !System.IO.File.Exists(pdfPath))
+            if (string.IsNullOrWhiteSpace(note.PrivatePdfPath) ||
+                !await pdfStorage.ExistsAsync(note.PrivatePdfPath, cancellationToken))
             {
                 return NotFound();
             }
@@ -68,7 +66,10 @@ public sealed class PaymentController(
             });
             await db.SaveChangesAsync(cancellationToken);
             Response.Headers["Cache-Control"] = "private, no-store";
-            return PhysicalFile(pdfPath, "application/pdf", Path.GetFileName(pdfPath));
+            return File(
+                await pdfStorage.OpenReadAsync(note.PrivatePdfPath, cancellationToken),
+                "application/pdf",
+                $"{note.Title}.pdf");
         }
 
         var (upiId, upiQrImagePath, feeType, feeValue) = await LoadPaymentSettingsAsync(cancellationToken);
@@ -485,10 +486,8 @@ public sealed class PaymentController(
                 x.Package.PackageNotes.Any(item => item.NoteId == noteId),
                 cancellationToken);
         var note = entitlement?.Package.PackageNotes.FirstOrDefault(x => x.NoteId == noteId)?.Note;
-        var pdfPath = note is null || string.IsNullOrWhiteSpace(note.PrivatePdfPath)
-            ? null
-            : pdfStorage.ResolveAbsolutePath(note.PrivatePdfPath);
-        if (note is null || pdfPath is null || !System.IO.File.Exists(pdfPath))
+        if (note is null || string.IsNullOrWhiteSpace(note.PrivatePdfPath) ||
+            !await pdfStorage.ExistsAsync(note.PrivatePdfPath, cancellationToken))
         {
             return NotFound();
         }
@@ -507,7 +506,10 @@ public sealed class PaymentController(
         });
         await db.SaveChangesAsync(cancellationToken);
         Response.Headers["Cache-Control"] = "private, no-store";
-        return PhysicalFile(pdfPath, "application/pdf", Path.GetFileName(pdfPath));
+        return File(
+            await pdfStorage.OpenReadAsync(note.PrivatePdfPath, cancellationToken),
+            "application/pdf",
+            $"{note.Title}.pdf");
     }
 
     [HttpPost("download/{purchaseId:guid}/{noteId:guid}")]
@@ -529,10 +531,8 @@ public sealed class PaymentController(
         }
 
         var note = entitlement.Note;
-        var pdfPath = string.IsNullOrWhiteSpace(note.PrivatePdfPath)
-            ? null
-            : pdfStorage.ResolveAbsolutePath(note.PrivatePdfPath);
-        if (pdfPath is null || !System.IO.File.Exists(pdfPath))
+        if (string.IsNullOrWhiteSpace(note.PrivatePdfPath) ||
+            !await pdfStorage.ExistsAsync(note.PrivatePdfPath, cancellationToken))
         {
             return NotFound();
         }
@@ -549,10 +549,9 @@ public sealed class PaymentController(
             DownloadedAtUtc = DateTime.UtcNow
         });
         await db.SaveChangesAsync(cancellationToken);
-        var stream = System.IO.File.Open(pdfPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+        var stream = await pdfStorage.OpenReadAsync(note.PrivatePdfPath, cancellationToken);
         Response.Headers["Cache-Control"] = "private, no-store";
-        Response.Headers["Content-Disposition"] = $"attachment; filename=\"{Path.GetFileName(pdfPath)}\"";
-        return File(stream, "application/pdf");
+        return File(stream, "application/pdf", $"{note.Title}.pdf");
     }
 
     [HttpPost("webhook")]

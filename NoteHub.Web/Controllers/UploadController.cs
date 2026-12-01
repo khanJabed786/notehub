@@ -112,15 +112,14 @@ public sealed class UploadController(
         {
             return NotFound();
         }
-        var pdfPath = storage.ResolveAbsolutePath(submission.QuarantinePdfPath);
-        if (!System.IO.File.Exists(pdfPath))
+        if (!await storage.ExistsAsync(submission.QuarantinePdfPath, cancellationToken))
         {
             return NotFound();
         }
 
         Response.Headers["Cache-Control"] = "no-store";
         Response.Headers["Content-Disposition"] = "inline";
-        return File(System.IO.File.OpenRead(pdfPath), "application/pdf");
+        return File(await storage.OpenReadAsync(submission.QuarantinePdfPath, cancellationToken), "application/pdf");
     }
 
     [HttpPost("Submissions/{id}/Approve")]
@@ -146,7 +145,7 @@ public sealed class UploadController(
             IsPublished = true,
             IsVerified = true,
             IsDownloadable = true,
-            PrivatePdfPath = storage.ResolveAbsolutePath(submission.QuarantinePdfPath),
+            PrivatePdfPath = submission.QuarantinePdfPath,
             Sha256 = submission.Sha256,
             PdfSizeBytes = submission.PdfSizeBytes,
             CreatedAtUtc = now,
