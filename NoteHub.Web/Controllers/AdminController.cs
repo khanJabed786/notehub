@@ -5,6 +5,8 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using System.Text.RegularExpressions;
 using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 using NoteHub.Core.Entities;
 using NoteHub.Infrastructure.Data;
 using NoteHub.Infrastructure.Services;
@@ -139,7 +141,7 @@ public sealed class AdminController(
     [HttpGet("Setup")]
     public async Task<IActionResult> Setup(CancellationToken cancellationToken)
     {
-        if (!environment.IsDevelopment())
+        if (!CanBootstrapAdmin())
         {
             return NotFound();
         }
@@ -147,6 +149,7 @@ public sealed class AdminController(
         {
             return RedirectToAction(nameof(Login));
         }
+        ViewBag.RequiresBootstrapToken = !environment.IsDevelopment();
         return View(new AdminSetupViewModel());
     }
 
@@ -156,20 +159,32 @@ public sealed class AdminController(
     [EnableRateLimiting("admin-login")]
     public async Task<IActionResult> Setup(AdminSetupViewModel model, CancellationToken cancellationToken)
     {
-        if (!environment.IsDevelopment())
+        if (!CanBootstrapAdmin())
         {
             return NotFound();
         }
-        if (await userManager.Users.AnyAsync(cancellationToken))
+        ViewBag.RequiresBootstrapToken = !environment.IsDevelopment();
+        var configuredToken = configuration["AdminBootstrap:Token"];
+        if (!environment.IsDevelopment() && !TokensMatch(model.BootstrapToken, configuredToken))
         {
-            return RedirectToAction(nameof(Login));
+            return NotFound();
         }
+
+        ModelState.Remove(nameof(model.BootstrapToken));
+        model.BootstrapToken = null;
         if (!ModelState.IsValid)
         {
+            ViewBag.RequiresBootstrapToken = !environment.IsDevelopment();
             return View(model);
         }
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(821004713)", cancellationToken);
+        if (await userManager.Users.AnyAsync(cancellationToken))
+        {
+            return RedirectToAction(nameof(Login));
+        }
+
         if (!await roleManager.RoleExistsAsync("Admin"))
         {
             var roleResult = await roleManager.CreateAsync(new IdentityRole("Admin"));
@@ -232,6 +247,29 @@ public sealed class AdminController(
 
         await signInManager.SignInAsync(user, isPersistent: false);
         return RedirectToAction(nameof(Dashboard));
+    }
+
+    private bool CanBootstrapAdmin()
+    {
+        if (environment.IsDevelopment())
+        {
+            return true;
+        }
+
+        var token = configuration["AdminBootstrap:Token"];
+        return token is { Length: >= 32 };
+    }
+
+    private static bool TokensMatch(string? suppliedToken, string? configuredToken)
+    {
+        if (string.IsNullOrEmpty(suppliedToken) || string.IsNullOrEmpty(configuredToken))
+        {
+            return false;
+        }
+
+        return CryptographicOperations.FixedTimeEquals(
+            Encoding.UTF8.GetBytes(suppliedToken),
+            Encoding.UTF8.GetBytes(configuredToken));
     }
 
     [Authorize(Roles = "Admin")]

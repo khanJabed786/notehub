@@ -13,11 +13,16 @@
 <body class="auth-page">
     <main class="auth-card">
         <a class="auth-brand" href="/"><img src="~/images/notehub-logo.png" alt="NoteHub" /></a>
-        <p class="eyebrow">Development setup</p>
+        <p class="eyebrow">One-time setup</p>
         <h1>Create initial administrator</h1>
         <form method="post" action="/Admin/Setup">
             @Html.AntiForgeryToken()
             <div asp-validation-summary="ModelOnly" class="validation-summary"></div>
+            @if (ViewBag.RequiresBootstrapToken == true)
+            {
+                <label asp-for="BootstrapToken">One-time setup token</label>
+                <input asp-for="BootstrapToken" type="password" autocomplete="off" value="" />
+            }
             <label asp-for="DisplayName">Display name</label>
             <input asp-for="DisplayName" autocomplete="name" />
             <span asp-validation-for="DisplayName"></span>

@@ -1,13 +1,15 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
+using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using NoteHub.Core.Entities;
 
 namespace NoteHub.Infrastructure.Data;
 
 public sealed class NoteHubDbContext(DbContextOptions<NoteHubDbContext> options)
-    : IdentityDbContext<IdentityUser, IdentityRole, string>(options)
+    : IdentityDbContext<IdentityUser, IdentityRole, string>(options), IDataProtectionKeyContext
 {
+    public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
     public DbSet<Branch> Branches => Set<Branch>();
     public DbSet<Semester> Semesters => Set<Semester>();
     public DbSet<Subject> Subjects => Set<Subject>();

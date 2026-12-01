@@ -23,6 +23,7 @@ Add these environment variables to Vercel's Production environment before deploy
 - `ASPNETCORE_ENVIRONMENT=Production`
 - `ConnectionStrings__NoteHub` set to the Neon PostgreSQL connection string
 - `Cloudinary__CloudName`, `Cloudinary__ApiKey`, and `Cloudinary__ApiSecret`
+- `AdminBootstrap__Token` only while creating the first production administrator; use a random value of at least 32 characters and remove it after setup
 - Razorpay settings only after merchant credentials are ready
 
 Vercel environment variable changes require a new deployment. Never paste secrets into GitHub, a Dockerfile, or a public issue.
@@ -35,6 +36,10 @@ dotnet tool run dotnet-ef database update --project NoteHub.Infrastructure\NoteH
 ```
 
 Run migrations against the production database from a trusted local machine or deployment job after setting `ConnectionStrings__NoteHub` in that process. Take a database backup first. A new Neon database does not contain local NoteHub records; migrate seed/data and upload files separately if they are needed.
+
+The application stores ASP.NET Core Data Protection keys in PostgreSQL so anti-forgery tokens and authentication cookies remain valid across container instances. Apply all pending migrations before deploying a version that depends on a new migration.
+
+For the first production administrator, set `AdminBootstrap__Token` to a random secret of at least 32 characters, deploy, then visit `/Admin/Setup` and enter the token and administrator details. The endpoint is unavailable unless the token is configured and the database has no users. Remove the environment variable and redeploy after setup. Never share the token or administrator password in chat.
 
 ## Backup
 

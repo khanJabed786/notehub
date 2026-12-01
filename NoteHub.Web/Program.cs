@@ -3,6 +3,7 @@ using NoteHub.Infrastructure.Data;
 using NoteHub.Core.Interfaces;
 using NoteHub.Infrastructure.Services;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.RateLimiting;
 using System.Threading.RateLimiting;
@@ -16,6 +17,8 @@ builder.Services.AddDbContext<NoteHubDbContext>(options =>
     options.UseNpgsql(
         builder.Configuration.GetConnectionString("NoteHub"),
         npgsql => npgsql.MigrationsAssembly("NoteHub.Infrastructure")));
+builder.Services.AddDataProtection()
+    .PersistKeysToDbContext<NoteHubDbContext>();
 builder.Services.AddScoped<INoteCatalogService, NoteCatalogService>();
 builder.Services.AddMemoryCache();
 builder.Services.AddHttpClient("Razorpay");

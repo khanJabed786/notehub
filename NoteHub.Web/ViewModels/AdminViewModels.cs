@@ -18,6 +18,9 @@ public sealed class AdminLoginViewModel
 
 public sealed class AdminSetupViewModel
 {
+    [StringLength(256)]
+    public string? BootstrapToken { get; set; }
+
     [Required, StringLength(100)]
     public string DisplayName { get; set; } = "";
 
