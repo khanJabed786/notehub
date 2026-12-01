@@ -1,0 +1,77 @@
+@model NoteHub.Web.ViewModels.SubjectManagementViewModel
+@{
+    Layout = "_AdminLayout";
+}
+@if (TempData["StatusMessage"] is string status)
+{
+    <div class="admin-alert success">@status</div>
+}
+<section class="admin-panel">
+    <h2>Add subject</h2>
+    @if (Model.Branches.Count == 0 || Model.Semesters.Count == 0)
+    {
+        <p class="empty-state">Add a branch and at least one semester before adding subjects.</p>
+    }
+    else
+    {
+        <form method="post" action="/Admin/Subjects" class="taxonomy-form">
+            @Html.AntiForgeryToken()
+            <div asp-validation-summary="All" class="validation-summary"></div>
+            <label for="BranchId">Branch</label>
+            <select id="BranchId" name="BranchId" required>
+                <option value="">Select a branch</option>
+                @foreach (var branch in Model.Branches)
+                {
+                    <option value="@branch.Id">@branch.Name @(branch.IsActive ? "" : "(inactive)")</option>
+                }
+            </select>
+            <span asp-validation-for="BranchId" class="field-validation-error"></span>
+            <label for="SemesterId">Semester</label>
+            <select id="SemesterId" name="SemesterId" required>
+                <option value="">Select a semester</option>
+                @foreach (var semester in Model.Semesters)
+                {
+                    <option value="@semester.Id">@semester.Branch.Name · @semester.Name @(semester.IsActive ? "" : "(inactive)")</option>
+                }
+            </select>
+            <span asp-validation-for="SemesterId" class="field-validation-error"></span>
+            <label asp-for="Name">Subject name</label>
+            <input asp-for="Name" maxlength="150" />
+            <span asp-validation-for="Name" class="field-validation-error"></span>
+            <p class="muted">Choose a semester that belongs to the selected branch. A URL slug is generated from the subject name.</p>
+            <button type="submit">Add subject</button>
+        </form>
+    }
+</section>
+<section class="admin-panel">
+    <h2>Subjects</h2>
+    @if (Model.Subjects.Count == 0)
+    {
+        <p class="empty-state">No subjects have been added.</p>
+    }
+    else
+    {
+        <div class="admin-table-wrap">
+            <table class="admin-table">
+                <thead><tr><th>Branch</th><th>Semester</th><th>Subject</th><th>Status</th><th>Action</th></tr></thead>
+                <tbody>
+                @foreach (var subject in Model.Subjects)
+                {
+                    <tr>
+                        <td>@subject.Branch.Name</td>
+                        <td>@subject.Semester.Name</td>
+                        <td>@subject.Name <br /><code>/subjects/@subject.Slug</code></td>
+                        <td>@(subject.IsActive ? "Active" : "Inactive")</td>
+                        <td>
+                            <form method="post" action="/Admin/Subjects/@subject.Id/Toggle">
+                                @Html.AntiForgeryToken()
+                                <button type="submit" class="table-action">@(subject.IsActive ? "Deactivate" : "Activate")</button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>

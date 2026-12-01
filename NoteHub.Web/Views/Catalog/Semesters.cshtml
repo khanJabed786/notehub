@@ -1,0 +1,31 @@
+@using NoteHub.Core.DTOs
+@model IReadOnlyList<SemesterListItemDto>
+@{
+    var branches = (IReadOnlyList<BranchListItemDto>)ViewBag.Branches;
+}
+<main class="catalog-shell">
+    <header class="catalog-header">
+        <p class="eyebrow">Curriculum</p>
+        <h1>Semesters</h1>
+    </header>
+    <form class="inline-filter" method="get" action="/semesters">
+        <label for="branch">Branch</label>
+        <select id="branch" name="branch">
+            <option value="">All branches</option>
+            @foreach (var branch in branches)
+            {
+                <option value="@branch.Slug">@branch.Name</option>
+            }
+        </select>
+        <button type="submit">Filter</button>
+    </form>
+    <div class="chip-grid">
+        @foreach (var semester in Model)
+        {
+            <a class="chip" href="/subjects?branch=@semester.BranchSlug&amp;semester=@semester.Number">
+                @semester.BranchName · Semester @semester.Number
+                <span>@semester.NoteCount notes</span>
+            </a>
+        }
+    </div>
+</main>

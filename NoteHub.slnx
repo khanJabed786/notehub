@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="NoteHub.Core/NoteHub.Core.csproj" />
+  <Project Path="NoteHub.Infrastructure/NoteHub.Infrastructure.csproj" />
+  <Project Path="NoteHub.Tests/NoteHub.Tests.csproj" />
+  <Project Path="NoteHub.Web/NoteHub.Web.csproj" />
+</Solution>

@@ -1,0 +1,101 @@
+using System.Net.Http;
+using System.Security.Cryptography;
+using System.Text;
+using System.Net;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging.Abstractions;
+using NoteHub.Infrastructure.Services;
+
+namespace NoteHub.Tests;
+
+public class RazorpayAndPolicyTests
+{
+    [Fact]
+    public void CheckoutSignatureIsVerifiedServerSide()
+    {
+        var secret = "test-secret";
+        var settings = new Dictionary<string, string?>
+        {
+            ["Razorpay:KeySecret"] = secret
+        };
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
+        var factory = new StubHttpClientFactory();
+        var service = new RazorpayService(configuration, factory, NullLogger<RazorpayService>.Instance);
+        var orderId = "order_test";
+        var paymentId = "pay_test";
+        var signature = Convert.ToHexString(HMACSHA256.HashData(
+            Encoding.UTF8.GetBytes(secret),
+            Encoding.UTF8.GetBytes($"{orderId}|{paymentId}"))).ToLowerInvariant();
+
+        Assert.True(service.VerifyCheckoutSignature(orderId, paymentId, signature));
+        Assert.False(service.VerifyCheckoutSignature(orderId, "pay_wrong", signature));
+    }
+
+    [Fact]
+    public void WebhookSignatureIsRejectedWithoutSecret()
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection().Build();
+        var service = new RazorpayService(configuration, new StubHttpClientFactory(), NullLogger<RazorpayService>.Instance);
+        Assert.False(service.VerifyWebhookSignature(Encoding.UTF8.GetBytes("{}"), "invalid"));
+    }
+
+    [Fact]
+    public async Task RazorpayPaymentLookupReturnsCapturedOrderDetails()
+    {
+        var settings = new Dictionary<string, string?>
+        {
+            ["Razorpay:KeyId"] = "test-key",
+            ["Razorpay:KeySecret"] = "test-secret"
+        };
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
+        var factory = new StubHttpClientFactory(new StubHttpMessageHandler((request, _) =>
+        {
+            Assert.Equal(HttpMethod.Get, request.Method);
+            Assert.Equal("https://api.razorpay.com/v1/payments/pay_test", request.RequestUri?.ToString());
+            Assert.NotNull(request.Headers.Authorization);
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(
+                    """{"status":"captured","order_id":"order_test","amount":1400,"currency":"INR"}""",
+                    Encoding.UTF8,
+                    "application/json")
+            });
+        }));
+
+        var result = await new RazorpayService(configuration, factory, NullLogger<RazorpayService>.Instance)
+            .GetPaymentAsync("pay_test");
+
+        Assert.True(result.Success);
+        Assert.Equal("captured", result.Status);
+        Assert.Equal("order_test", result.OrderId);
+        Assert.Equal(1400, result.Amount);
+        Assert.Equal("INR", result.Currency);
+    }
+
+    [Theory]
+    [InlineData(12.50, "fixed", 2.25, 2.25)]
+    [InlineData(19.99, "percentage", 5, 1.00)]
+    [InlineData(10.25, "percentage", 2, 0.21)]
+    public void PlatformFeeUsesConfiguredFixedOrPercentageAmount(
+        decimal baseAmount,
+        string feeType,
+        decimal feeValue,
+        decimal expected)
+    {
+        Assert.Equal(expected, PaymentFeeCalculator.Calculate(baseAmount, feeType, feeValue));
+    }
+
+    private sealed class StubHttpClientFactory(HttpMessageHandler? handler = null) : IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) => new(handler ?? new StubHttpMessageHandler(
+            (_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound))));
+    }
+
+    private sealed class StubHttpMessageHandler(
+        Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> send) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken) => send(request, cancellationToken);
+    }
+}

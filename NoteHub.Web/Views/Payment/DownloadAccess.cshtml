@@ -1,0 +1,16 @@
+@using NoteHub.Core.Entities
+@{
+    Layout = "_Layout";
+    var note = (Note)ViewBag.Note;
+}
+<main class="catalog-shell">
+    <section class="submission-form">
+        <p class="eyebrow">Payment confirmed</p>
+        <h1>@note.Title</h1>
+        <p>Your download access expires at @(((DateTime)ViewBag.ExpiresAt).ToString("yyyy-MM-dd HH:mm 'UTC'")).</p>
+        <form method="post" action="/payment/download/@ViewBag.PurchaseId/@note.Id">
+            @Html.AntiForgeryToken()
+            <button type="submit">Download PDF</button>
+        </form>
+    </section>
+</main>

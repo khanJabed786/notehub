@@ -1,0 +1,32 @@
+@{
+    Layout = "_Layout";
+    ViewData["Title"] = "Contact NoteHub";
+    var subject = Uri.EscapeDataString("NoteHub support request");
+    var body = Uri.EscapeDataString(
+        "Hello NoteHub team,\n\nTopic (payment / note / copyright / technical issue):\n\n" +
+        "Note title or page link (if relevant):\n\n" +
+        "What happened? Please include the date and steps to reproduce:\n\n" +
+        "Order ID or UPI transaction reference (never include your UPI PIN or OTP):\n\n" +
+        "I confirm that the information in this message is accurate to the best of my knowledge.\n");
+}
+<main class="catalog-shell">
+    <header class="catalog-header">
+        <p class="eyebrow">Contact and support</p>
+        <h1>Contact NoteHub</h1>
+        <p>For help with notes, payments, copyright, or a technical problem, email us with clear and accurate details.</p>
+    </header>
+    <section class="submission-form contact-card">
+        <h2>Email NoteHub</h2>
+        <p><a class="contact-email" href="mailto:notehub365@gmail.com?subject=@subject&amp;body=@body">notehub365@gmail.com</a></p>
+        <p>When you write, please include:</p>
+        <ul>
+            <li>A short, truthful description of the issue and when it happened.</li>
+            <li>The note title or website page link, if it is relevant.</li>
+            <li>Your order ID or UPI transaction reference for a payment question. Never send your UPI PIN, password, card security code, or OTP.</li>
+            <li>Only information and documents that are yours to share. Hide private details in any screenshot before attaching it.</li>
+        </ul>
+        <h3>Please keep messages genuine</h3>
+        <p>Send one message per issue and use an email address where we can reach you. Do not make claims you know are false, impersonate someone, send repeated spam, or attach files unrelated to your request. We may not be able to act on unclear, abusive, or unverifiable messages. For copyright reports, identify the material and explain why you are authorized to report it.</p>
+        <p>Contact messages go to the email app on your device. Your email address is not verified by this page, so please use an address you control. If you prefer, you can also use the <a href="/feedback">feedback form</a>.</p>
+    </section>
+</main>

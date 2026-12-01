@@ -1,0 +1,48 @@
+@model NoteHub.Web.ViewModels.SubmissionViewModel
+@{
+    Layout = "_Layout";
+}
+<main class="catalog-shell">
+    <header class="catalog-header">
+        <p class="eyebrow">Contribute</p>
+        <h1>Submit engineering notes</h1>
+        <p>Submissions remain private until an administrator approves them.</p>
+    </header>
+    <section class="submission-form">
+        <form method="post" action="/Submit" enctype="multipart/form-data">
+            @Html.AntiForgeryToken()
+            <div asp-validation-summary="ModelOnly" class="validation-summary"></div>
+            <label asp-for="ContributorName">Contributor name (optional)</label>
+            <input asp-for="ContributorName" />
+            <label asp-for="Email">Email (optional)</label>
+            <input asp-for="Email" type="email" />
+            <label asp-for="Title">Title</label>
+            <input asp-for="Title" />
+            <label asp-for="BranchId">Branch</label>
+            <select asp-for="BranchId">
+                <option value="">Select branch</option>
+                @foreach (var branch in (IEnumerable<NoteHub.Core.Entities.Branch>)ViewBag.Branches)
+                { <option value="@branch.Id" selected="@(Model.BranchId == branch.Id)">@branch.Name</option> }
+            </select>
+            <label asp-for="SemesterId">Semester</label>
+            <select asp-for="SemesterId">
+                <option value="">Select semester</option>
+                @foreach (var semester in (IEnumerable<NoteHub.Core.Entities.Semester>)ViewBag.Semesters)
+                { <option value="@semester.Id" data-branch="@semester.BranchId" selected="@(Model.SemesterId == semester.Id)">@semester.Branch.Name · @semester.Name</option> }
+            </select>
+            <label asp-for="SubjectName">Subject</label>
+            <input asp-for="SubjectName" maxlength="150" />
+            <span asp-validation-for="SubjectName" class="field-validation-error"></span>
+            <label asp-for="Description">Description</label>
+            <textarea asp-for="Description"></textarea>
+            <label asp-for="Pdf">PDF file</label>
+            <input asp-for="Pdf" type="file" accept=".pdf,application/pdf" />
+            <label class="auth-check"><input asp-for="CopyrightConfirmed" /> I confirm that I created this material or have permission to share it.</label>
+            <label class="auth-check"><input asp-for="TermsAccepted" /> I accept the <a href="/terms" target="_blank" rel="noopener">Terms</a> and <a href="/copyright-policy" target="_blank" rel="noopener">Copyright Policy</a>, including NoteHub's permission to review and, if approved, display my submission.</label>
+            <button type="submit">Submit for approval</button>
+        </form>
+    </section>
+</main>
+@section Scripts {
+    <script src="~/js/taxonomy-select.js" asp-append-version="true"></script>
+}

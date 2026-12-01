@@ -1,0 +1,33 @@
+@model NoteHub.Core.Entities.Package
+@{
+    Layout = "_Layout";
+}
+<main class="catalog-shell">
+    <header class="catalog-header">
+        <p class="eyebrow">@Model.Branch.Name · Semester @Model.Semester.Number</p>
+        <h1>@Model.Title</h1>
+        <p>@Model.Description</p>
+    </header>
+    <article class="note-detail-card">
+        <div>
+            <h2>Included PDFs</h2>
+            <div class="catalog-grid">
+                @foreach (var item in Model.PackageNotes.Where(x => x.Note.IsPublished && x.Note.Subject.IsActive))
+                {
+                    <article class="card compact">
+                        <h3>@item.Note.Title</h3>
+                        <a href="/notes/@item.Note.Id">Read free</a>
+                    </article>
+                }
+            </div>
+        </div>
+        <aside class="note-detail-actions">
+            <p><del>₹@Model.OriginalPrice.ToString("0.00")</del></p>
+            <strong>₹@Model.DiscountedPrice.ToString("0.00")</strong>
+            <form method="post" action="/payment/package/@Model.Id">
+                @Html.AntiForgeryToken()
+                <button type="submit">Purchase package</button>
+            </form>
+        </aside>
+    </article>
+</main>

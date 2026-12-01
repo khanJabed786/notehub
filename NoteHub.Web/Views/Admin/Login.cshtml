@@ -1,0 +1,33 @@
+@model NoteHub.Web.ViewModels.AdminLoginViewModel
+@{
+    Layout = null;
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Administrator Login - NoteHub</title>
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+</head>
+<body class="auth-page">
+    <main class="auth-card">
+        <a class="auth-brand" href="/"><img src="~/images/notehub-logo.png" alt="NoteHub" /></a>
+        <p class="eyebrow">Secure access</p>
+        <h1>Administrator login</h1>
+        <form method="post" action="/Admin/Login">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="ReturnUrl" value="@Model.ReturnUrl" />
+            <div asp-validation-summary="ModelOnly" class="validation-summary"></div>
+            <label asp-for="Email">Email</label>
+            <input asp-for="Email" autocomplete="username" />
+            <span asp-validation-for="Email"></span>
+            <label asp-for="Password">Password</label>
+            <input asp-for="Password" autocomplete="current-password" />
+            <span asp-validation-for="Password"></span>
+            <label class="auth-check"><input asp-for="RememberMe" /> Remember me</label>
+            <button type="submit">Sign in securely</button>
+        </form>
+    </main>
+</body>
+</html>

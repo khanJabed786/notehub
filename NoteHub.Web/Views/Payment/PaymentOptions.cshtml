@@ -1,0 +1,38 @@
+@{
+    Layout = "_Layout";
+}
+<main class="catalog-shell">
+    <section class="submission-form payment-options">
+        <p class="eyebrow">Secure checkout</p>
+        <h1>Choose how to pay</h1>
+        <p>@ViewBag.Title</p>
+        <p class="payment-total">Note price: <strong>₹@(((decimal)ViewBag.BaseAmount).ToString("0.00"))</strong></p>
+        @if ((bool)ViewBag.RazorpayEnabled)
+        {
+            <form method="post" action="/payment/download/@ViewBag.NoteId">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="method" value="razorpay" />
+                <button type="submit" class="payment-choice">
+                    Pay online with UPI app
+                    <span>Razorpay checkout · choose a UPI app · auto-confirmed after gateway verification · Note ₹@(((decimal)ViewBag.BaseAmount).ToString("0.00")) + fee ₹@(((decimal)ViewBag.FeeAmount).ToString("0.00")) = total ₹@(((decimal)ViewBag.TotalAmount).ToString("0.00"))</span>
+                </button>
+            </form>
+        }
+        else
+        {
+            <p class="payment-unavailable">Automatic payment confirmation is currently unavailable. The admin must configure Razorpay before this option can be used.</p>
+        }
+        @if ((bool)ViewBag.UpiEnabled)
+        {
+            <form method="post" action="/payment/download/@ViewBag.NoteId">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="method" value="upi" />
+                <button type="submit" class="payment-choice secondary-button">
+                    Direct UPI transfer
+                    <span>Pay the note price only. You must enter the UTR and wait for an admin to verify it. Use this if you cannot use Razorpay.</span>
+                </button>
+            </form>
+        }
+        <p class="muted">For instant automatic confirmation, choose online checkout and select UPI in Razorpay. Direct UPI transfers cannot be automatically confirmed by NoteHub.</p>
+    </section>
+</main>

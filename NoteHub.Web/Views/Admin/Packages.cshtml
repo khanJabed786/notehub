@@ -1,0 +1,97 @@
+@model NoteHub.Web.ViewModels.PackageManagementViewModel
+@{
+    Layout = "_AdminLayout";
+}
+@if (TempData["StatusMessage"] is string status)
+{
+    <div class="admin-alert success">@status</div>
+}
+<section class="admin-panel">
+    <h2>Create a semester package</h2>
+    @if (Model.Branches.Count == 0 || Model.Semesters.Count == 0 || Model.AvailableNotes.Count == 0)
+    {
+        <p class="empty-state">Add an active branch, semester, and published notes before creating a package.</p>
+    }
+    else
+    {
+        <form method="post" action="/Admin/Packages" class="taxonomy-form">
+            @Html.AntiForgeryToken()
+            <div asp-validation-summary="All" class="validation-summary"></div>
+            <label asp-for="Title">Package title</label>
+            <input asp-for="Title" maxlength="200" />
+            <span asp-validation-for="Title" class="field-validation-error"></span>
+            <label for="BranchId">Branch</label>
+            <select id="package-branch" name="BranchId" required>
+                <option value="">Select branch</option>
+                @foreach (var branch in Model.Branches)
+                {
+                    <option value="@branch.Id" selected="@(Model.BranchId == branch.Id)">@branch.Name</option>
+                }
+            </select>
+            <label for="SemesterId">Semester</label>
+            <select id="package-semester" name="SemesterId" required>
+                <option value="">Select semester</option>
+                @foreach (var semester in Model.Semesters)
+                {
+                    <option value="@semester.Id" data-branch="@semester.BranchId" selected="@(Model.SemesterId == semester.Id)">@semester.Branch.Name · @semester.Name</option>
+                }
+            </select>
+            <span asp-validation-for="SemesterId" class="field-validation-error"></span>
+            <label asp-for="Description">Description</label>
+            <textarea asp-for="Description" rows="3" maxlength="2000"></textarea>
+            <label asp-for="OriginalPrice">Original price (INR)</label>
+            <input asp-for="OriginalPrice" type="number" min="0" max="100000" step="0.01" />
+            <label asp-for="DiscountedPrice">Discounted price (INR)</label>
+            <input asp-for="DiscountedPrice" type="number" min="0" max="100000" step="0.01" />
+            <span asp-validation-for="DiscountedPrice" class="field-validation-error"></span>
+            <fieldset class="package-note-selection">
+                <legend>Published notes to include</legend>
+                @foreach (var note in Model.AvailableNotes)
+                {
+                    <label class="package-note-option" data-branch="@note.BranchId" data-semester="@note.SemesterId">
+                        <input type="checkbox" name="SelectedNoteIds" value="@note.Id" checked="@Model.SelectedNoteIds.Contains(note.Id)" />
+                        @note.Branch.Name · @note.Semester.Name · @note.Title
+                    </label>
+                }
+                <span asp-validation-for="SelectedNoteIds" class="field-validation-error"></span>
+            </fieldset>
+            <button type="submit">Create package</button>
+        </form>
+    }
+</section>
+<section class="admin-panel">
+    <h2>Packages</h2>
+    @if (Model.Packages.Count == 0)
+    {
+        <p class="empty-state">No packages have been created.</p>
+    }
+    else
+    {
+        <div class="admin-table-wrap">
+            <table class="admin-table">
+                <thead><tr><th>Package</th><th>Branch / semester</th><th>Notes</th><th>Price</th><th>Status</th><th>Action</th></tr></thead>
+                <tbody>
+                @foreach (var package in Model.Packages)
+                {
+                    <tr>
+                        <td>@package.Title</td>
+                        <td>@package.Branch.Name · @package.Semester.Name</td>
+                        <td>@package.PackageNotes.Count</td>
+                        <td>₹@package.DiscountedPrice.ToString("0.00")</td>
+                        <td>@(package.IsActive ? "Active" : "Inactive")</td>
+                        <td>
+                            <form method="post" action="/Admin/Packages/@package.Id/Toggle">
+                                @Html.AntiForgeryToken()
+                                <button type="submit" class="table-action">@(package.IsActive ? "Deactivate" : "Activate")</button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+@section Scripts {
+    <script src="~/js/taxonomy-select.js" asp-append-version="true"></script>
+}

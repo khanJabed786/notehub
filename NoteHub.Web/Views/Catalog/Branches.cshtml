@@ -1,0 +1,28 @@
+@model IReadOnlyList<NoteHub.Core.DTOs.BranchListItemDto>
+@{
+    ViewData["Title"] = "Engineering Branches";
+}
+<main class="catalog-shell">
+    <header class="catalog-header">
+        <p class="eyebrow">Disciplines</p>
+        <h1>Engineering branches</h1>
+    </header>
+    @if (Model.Count == 0)
+    {
+        <p class="empty-state">No branches are available. Configure and migrate PostgreSQL to load live catalogue data.</p>
+    }
+    else
+    {
+        <div class="catalog-grid">
+            @foreach (var branch in Model)
+            {
+                <article class="card">
+                    <h3>@branch.Name</h3>
+                    <p>@branch.ShortDescription</p>
+                    <p class="muted">@branch.SemesterCount semesters · @branch.NoteCount notes</p>
+                    <a href="/branches/@branch.Slug">Explore branch</a>
+                </article>
+            }
+        </div>
+    }
+</main>

@@ -1,0 +1,54 @@
+@{
+    Layout = "_ReaderLayout";
+}
+<main class="reader-shell" id="reader-shell"
+      data-file="/reader/file/@ViewBag.NoteId?token=@ViewBag.Token"
+      data-note-title="@ViewBag.NoteTitle"
+      data-watermark="NOTEHUB · @ViewBag.SessionId · @ViewBag.WatermarkTime">
+    <header class="reader-topbar">
+        <a class="reader-brand" href="/"><img src="~/images/notehub-logo.png" alt="NoteHub" /></a>
+        <div class="reader-note-meta">
+            <strong>@ViewBag.NoteTitle</strong>
+            <span>@ViewBag.BranchName · @ViewBag.SubjectName</span>
+        </div>
+        <a class="reader-close" href="/notes/@ViewBag.NoteId">Close</a>
+    </header>
+    <div class="reader-workspace">
+        <aside class="reader-thumbnails" id="thumbnail-list" aria-label="Page thumbnails"></aside>
+        <section class="reader-document" id="reader-document" aria-label="PDF document">
+            <p class="reader-status" id="reader-status" role="status">Loading document…</p>
+            <div id="pdf-canvas-stack"></div>
+            <div class="reader-watermark" id="reader-watermark" aria-hidden="true"></div>
+            <div class="reader-below-ad">
+                @await Component.InvokeAsync("Advertisement", new { placement = "Below reader" })
+            </div>
+        </section>
+        <aside class="reader-ad-area" aria-label="Advertisement area">
+            @await Component.InvokeAsync("Advertisement", new { placement = "PDF reader sidebar" })
+        </aside>
+    </div>
+    <footer class="reader-toolbar" aria-label="PDF controls">
+        <button type="button" id="previous-page" aria-label="Previous page">Previous</button>
+        <label for="page-number">Page</label>
+        <input id="page-number" type="number" min="1" value="1" />
+        <span id="page-count">of 0</span>
+        <button type="button" id="next-page" aria-label="Next page">Next</button>
+        <button type="button" id="zoom-out" aria-label="Zoom out">−</button>
+        <select id="zoom-level" aria-label="Zoom level">
+            <option value="0.75">75%</option>
+            <option value="1" selected>100%</option>
+            <option value="1.25">125%</option>
+            <option value="1.5">150%</option>
+        </select>
+        <button type="button" id="zoom-in" aria-label="Zoom in">+</button>
+        <button type="button" id="fit-width" aria-label="Fit width">Fit width</button>
+        <button type="button" id="fit-page" aria-label="Fit page">Fit page</button>
+        <button type="button" id="fullscreen" aria-label="Fullscreen">Fullscreen</button>
+        <label class="reader-search" for="text-search">Search</label>
+        <input id="text-search" type="search" placeholder="Find text" />
+    </footer>
+</main>
+@section Scripts {
+    <script type="module" src="~/js/pdf-reader.js"></script>
+    <script src="~/js/reader-protection.js" asp-append-version="true"></script>
+}

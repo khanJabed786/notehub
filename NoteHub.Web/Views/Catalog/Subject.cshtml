@@ -1,0 +1,31 @@
+@using NoteHub.Core.DTOs
+@using NoteHub.Core.Interfaces
+@{
+    var subject = (SubjectListItemDto)ViewBag.Subject;
+    var notes = (PagedResult<NoteSearchItemDto>)ViewBag.Notes;
+}
+<main class="catalog-shell">
+    <header class="catalog-header">
+        <p class="eyebrow">@subject.BranchName · Semester @subject.SemesterNumber</p>
+        <h1>@subject.Name</h1>
+    </header>
+    @if (notes.Items.Count == 0)
+    {
+        <p class="empty-state">No published notes are available for this subject yet.</p>
+    }
+    else
+    {
+        <div class="catalog-grid">
+            @foreach (var note in notes.Items)
+            {
+                <article class="card note-card">
+                    <p class="tag">@note.BranchName · Semester @note.SemesterNumber</p>
+                    <h3>@note.Title</h3>
+                    <p>@note.Description</p>
+                    <a href="/notes/@note.Id">View details</a>
+                </article>
+            }
+        </div>
+    }
+</main>
+@await Component.InvokeAsync("Advertisement", new { placement = "Subject page" })

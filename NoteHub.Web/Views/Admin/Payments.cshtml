@@ -1,0 +1,156 @@
+@model NoteHub.Web.ViewModels.AdminPaymentsViewModel
+@{
+    Layout = "_AdminLayout";
+}
+<section class="admin-stat-grid">
+    <article><span>Pending</span><strong>@Model.PendingCount</strong></article>
+    <article><span>Paid</span><strong>@Model.PaidCount</strong></article>
+    <article><span>Failed</span><strong>@Model.FailedCount</strong></article>
+    <article><span>Refunded</span><strong>@Model.RefundedCount</strong></article>
+    <article><span>Paid total</span><strong>₹@Model.PaidTotal.ToString("0.00")</strong></article>
+</section>
+
+<section class="admin-panel">
+    @if (TempData["StatusMessage"] is string status)
+    { <div class="admin-alert success">@status</div> }
+    @if (TempData["ErrorMessage"] is string error)
+    { <div class="admin-alert error">@error</div> }
+    <h2>Payment settings</h2>
+    <p>UPI payments are kept pending until an administrator checks the transaction reference and approves it. The Razorpay platform fee applies only to individual note downloads paid through Razorpay.</p>
+    <form method="post" action="/Admin/Payments/Settings" enctype="multipart/form-data" class="password-panel">
+        @Html.AntiForgeryToken()
+        <label for="UpiId">UPI ID (leave blank to disable UPI)</label>
+        <input id="UpiId" name="UpiId" value="@Model.UpiId" maxlength="100" />
+        <label for="UpiQrImage">UPI QR scanner image</label>
+        <input id="UpiQrImage" name="UpiQrImage" type="file" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" />
+        @if (!string.IsNullOrWhiteSpace(Model.UpiQrImagePath))
+        {
+            <p>Current QR image:</p>
+            <img class="payment-qr-preview" src="@Model.UpiQrImagePath" alt="Current UPI payment QR code" />
+        }
+        <label for="FeeType">Razorpay platform fee type</label>
+        <select id="FeeType" name="FeeType">
+            <option value="fixed" selected="@(Model.FeeType == "fixed")">Fixed rupee amount</option>
+            <option value="percentage" selected="@(Model.FeeType == "percentage")">Percentage of note price</option>
+        </select>
+        <label for="FeeValue">Razorpay platform fee value</label>
+        <input id="FeeValue" name="FeeValue" type="number" min="0" max="100000" step="0.01" value="@Model.FeeValue.ToString("0.##")" />
+        <p class="muted">Set 0 to disable the extra charge. For percentage fees, enter a value from 0 to 100. UPI charges the note's base price only.</p>
+        <button type="submit">Save payment settings</button>
+    </form>
+</section>
+
+<section class="admin-panel">
+    <h2>UPI payments awaiting verification</h2>
+    @if (Model.PendingUpiPurchases.Count == 0)
+    {
+        <p class="empty-state">No UPI payments are awaiting review.</p>
+    }
+    else
+    {
+        <div class="admin-table-wrap">
+            <table class="admin-table">
+                <thead><tr><th>Date</th><th>Note</th><th>Amount</th><th>Transaction reference</th><th>Action</th></tr></thead>
+                <tbody>
+                @foreach (var purchase in Model.PendingUpiPurchases)
+                {
+                    <tr>
+                        <td>@purchase.CreatedAtUtc.ToLocalTime().ToString("dd MMM yyyy, HH:mm")</td>
+                        <td>@purchase.Note?.Title</td>
+                        <td>₹@purchase.Amount.ToString("0.00")</td>
+                        <td>@purchase.PaymentReference</td>
+                        <td>
+                            <form method="post" action="/Admin/Payments/@purchase.Id/ApproveUpi">
+                                @Html.AntiForgeryToken()
+                                <button type="submit">Approve payment</button>
+                            </form>
+                            <form method="post" action="/Admin/Payments/@purchase.Id/RejectUpi">
+                                @Html.AntiForgeryToken()
+                                <button type="submit" class="danger">Reject payment</button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+<section class="admin-panel">
+    <h2>Payment gateway status</h2>
+    @if (Model.RazorpayKeysConfigured)
+    {
+        <p class="gateway-status ready">Razorpay API keys are configured. Secret values are not displayed here.</p>
+    }
+    else
+    {
+        <p class="gateway-status missing">Razorpay is not configured, so new checkout orders cannot be created.</p>
+        <p>Set <code>Razorpay:KeyId</code> and <code>Razorpay:KeySecret</code> in .NET User Secrets for development or environment variables in production, then restart the app.</p>
+    }
+    @if (!Model.WebhookSecretConfigured)
+    {
+        <p class="gateway-status missing">Webhook verification is not configured. Set <code>Razorpay:WebhookSecret</code> before enabling webhooks.</p>
+    }
+</section>
+
+<section class="admin-panel">
+    <h2>Recent purchases</h2>
+    @if (Model.RecentPurchases.Count == 0)
+    {
+        <p class="empty-state">No payment orders have been created yet.</p>
+    }
+    else
+    {
+        <div class="admin-table-wrap">
+            <table class="admin-table">
+                <thead>
+                    <tr><th>Date</th><th>Item</th><th>Method</th><th>Order / reference</th><th>Amount</th><th>Status</th></tr>
+                </thead>
+                <tbody>
+                @foreach (var purchase in Model.RecentPurchases)
+                {
+                    var item = purchase.Note?.Title ?? purchase.Package?.Title ?? "Unknown item";
+                    <tr>
+                        <td>@purchase.CreatedAtUtc.ToLocalTime().ToString("dd MMM yyyy, HH:mm")</td>
+                        <td>@item</td>
+                        <td>@purchase.PaymentMethod</td>
+                        <td>@(purchase.PaymentReference ?? purchase.RazorpayOrderId)</td>
+                        <td>@purchase.Currency @purchase.Amount.ToString("0.00")</td>
+                        <td><span class="status-badge @purchase.Status.ToString().ToLowerInvariant()">@purchase.Status</span></td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+<section class="admin-panel">
+    <h2>Recent verified payment events</h2>
+    @if (Model.RecentTransactions.Count == 0)
+    {
+        <p class="empty-state">No verified webhook events have been recorded.</p>
+    }
+    else
+    {
+        <div class="admin-table-wrap">
+            <table class="admin-table">
+                <thead>
+                    <tr><th>Processed</th><th>Event</th><th>Order</th><th>Signature</th></tr>
+                </thead>
+                <tbody>
+                @foreach (var transaction in Model.RecentTransactions)
+                {
+                    <tr>
+                        <td>@transaction.ProcessedAtUtc.ToLocalTime().ToString("dd MMM yyyy, HH:mm")</td>
+                        <td>@transaction.EventType</td>
+                        <td>@transaction.Purchase.RazorpayOrderId</td>
+                        <td>@(transaction.SignatureValid ? "Verified" : "Rejected")</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>

@@ -1,0 +1,145 @@
+@using NoteHub.Core.DTOs
+@using NoteHub.Core.Interfaces
+@{
+    var branch = (BranchListItemDto)ViewBag.Branch;
+    var semesters = (IReadOnlyList<SemesterListItemDto>)ViewBag.Semesters;
+    var subjects = (IReadOnlyList<SubjectListItemDto>)ViewBag.Subjects;
+    var notes = (PagedResult<NoteSearchItemDto>)ViewBag.Notes;
+}
+<main class="branch-page">
+    <section class="branch-hero">
+        <div class="branch-hero-inner">
+            <div class="branch-hero-copy">
+                <p class="branch-kicker">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="4" width="19" height="16" rx="3" /><path d="m8 9-3 3 3 3m8-6 3 3-3 3m-3-7-2 8" /></svg>
+                    Engineering Branch
+                </p>
+                <h1>@branch.Name</h1>
+                <p class="branch-description">@branch.ShortDescription</p>
+                <div class="branch-topics" aria-label="Branch study resources">
+                    <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3.5h10l4 4V21H5z" /><path d="M14 3v5h5M8 13h8m-8 4h8" /></svg>Notes</span>
+                    <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.5A3.5 3.5 0 0 1 6.5 2H12v19H6.5A3.5 3.5 0 0 0 3 24zM21 5.5A3.5 3.5 0 0 0 17.5 2H12v19h5.5A3.5 3.5 0 0 1 21 24z" transform="translate(0 -1)" /></svg>PYQs</span>
+                    <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 7-5 5 5 5m8-10 5 5-5 5m-3-8-2 6" /></svg>Lab Manuals</span>
+                    <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5Z" /><path d="M3 12l9 5 9-5M3 16l9 5 9-5" /></svg>Study Material</span>
+                </div>
+            </div>
+            <div class="branch-illustration" role="img" aria-label="Laptop, books, and graduation cap">
+                <svg viewBox="0 0 600 320" aria-hidden="true">
+                    <defs>
+                        <linearGradient id="branch-screen" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#4f8fff" /><stop offset="1" stop-color="#163d92" /></linearGradient>
+                        <linearGradient id="branch-blue-book" x1="0" x2="1"><stop stop-color="#5ca4ff" /><stop offset="1" stop-color="#1763df" /></linearGradient>
+                        <linearGradient id="branch-orange-book" x1="0" x2="1"><stop stop-color="#ffbf55" /><stop offset="1" stop-color="#ff8d16" /></linearGradient>
+                    </defs>
+                    <ellipse cx="314" cy="252" rx="268" ry="48" fill="#cfe2ff" opacity=".8" />
+                    <path d="M73 221c7-62 57-103 119-103 38-59 106-77 162-42 37-41 103-44 143-9 56 3 91 51 84 106-5 45-52 73-102 73H151c-48 0-84-5-78-25Z" fill="#dcebff" />
+                    <g>
+                        <path d="M408 190h156l27 21v19H399v-21z" fill="#f3a322" />
+                        <path d="M405 186h150l25 16H396z" fill="#ffc14f" />
+                        <path d="M390 228h188v23H390z" fill="#f28d1c" />
+                        <path d="M396 224h177l17 11H390z" fill="#ffd078" />
+                        <path d="M407 157h151l27 18v19H399v-20z" fill="#216de1" />
+                        <path d="M408 152h148l26 17H399z" fill="#6ba6ff" />
+                        <path d="M415 174h137v16H415z" fill="#fff" opacity=".9" />
+                        <path d="M417 176h122v7H417z" fill="#d7e8ff" />
+                    </g>
+                    <g>
+                        <path d="M118 207c-13-24-11-43 1-58 17 14 22 32 12 52m-13-24c-18-11-27-25-24-43 22 7 34 21 31 42m9 30c-2-26 7-44 25-53 8 21 3 40-17 57" fill="none" stroke="#27a764" stroke-linecap="round" stroke-linejoin="round" stroke-width="9" />
+                        <path d="M103 211h59l-7 32h-45z" fill="#fff" />
+                        <path d="M107 239h51l-5 12h-42z" fill="#d8e8ff" />
+                    </g>
+                    <g>
+                        <path d="M183 108h209a15 15 0 0 1 15 15v126H168V123a15 15 0 0 1 15-15Z" fill="#6c9feb" />
+                        <path d="M184 116h207a9 9 0 0 1 9 9v112H175V125a9 9 0 0 1 9-9Z" fill="url(#branch-screen)" />
+                        <path d="m246 166-24 22 24 22m77-44 24 22-24 22m-28-56-20 69" fill="none" stroke="#7ee0ff" stroke-linecap="round" stroke-linejoin="round" stroke-width="11" />
+                        <path d="M151 248h287l-29 22H179z" fill="#2c6bd1" />
+                        <path d="M169 243h251l18 11H151z" fill="#78aaff" />
+                        <path d="M269 250h58l-7 7h-44z" fill="#d5e5ff" opacity=".8" />
+                    </g>
+                    <g>
+                        <path d="m478 78 100-39 99 39-99 39z" transform="translate(-65 0)" fill="#183c91" />
+                        <path d="m453 78 65-25 65 25-65 25z" fill="#2857b8" />
+                        <path d="M498 80h9v52c0 12-18 12-18 0v-31" fill="none" stroke="#ffb400" stroke-linecap="round" stroke-width="7" />
+                        <path d="M471 60c16 10 34 13 53 12" fill="none" stroke="#ffb400" stroke-linecap="round" stroke-width="8" />
+                        <path d="m515 108 12 19h-24z" fill="#ffb400" />
+                    </g>
+                </svg>
+            </div>
+        </div>
+    </section>
+
+    <div class="branch-content">
+        <section class="branch-section" id="branch-semesters">
+            <div class="branch-section-heading">
+                <h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5Z" /><path d="M3 12l9 5 9-5M3 16l9 5 9-5" /></svg>Semesters</h2>
+                <span class="branch-label"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="15" rx="2" /><path d="M8 22h8m-4-3v3" /></svg>@branch.Name Branch</span>
+            </div>
+            @if (semesters.Count == 0)
+            {
+                <p class="empty-state">No semesters are available for this branch yet.</p>
+            }
+            else
+            {
+                <div class="branch-semester-grid">
+                    @foreach (var semester in semesters)
+                    {
+                        <a class="branch-semester-card @(semester.SubjectCount > 0 ? "has-subjects" : null)" href="/subjects?branch=@branch.Slug&amp;semester=@semester.Number">
+                            <span class="branch-semester-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M8 2v4m8-4v4M3 9h18m-13 4h2m4 0h2m-8 4h2" /></svg></span>
+                            <span class="branch-semester-copy"><strong>Semester @semester.Number</strong><small>@semester.SubjectCount @(semester.SubjectCount == 1 ? "Subject" : "Subjects")</small></span>
+                            <span class="branch-semester-arrow" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" /></svg></span>
+                        </a>
+                    }
+                </div>
+            }
+        </section>
+
+        <section class="branch-section" id="branch-subjects">
+            <div class="branch-section-heading">
+                <h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.5A3.5 3.5 0 0 1 6.5 2H12v19H6.5A3.5 3.5 0 0 0 3 24zM21 5.5A3.5 3.5 0 0 0 17.5 2H12v19h5.5A3.5 3.5 0 0 1 21 24z" transform="translate(0 -1)" /></svg>Subjects</h2>
+                <a class="branch-view-all" href="/subjects?branch=@branch.Slug">View All Subjects <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6" /></svg></a>
+            </div>
+            @if (subjects.Count == 0)
+            {
+                <p class="empty-state">No subjects are available for this branch yet.</p>
+            }
+            else
+            {
+                <div class="branch-subject-grid">
+                    @foreach (var subject in subjects.Take(12))
+                    {
+                        <a class="branch-subject-card" href="/subjects/@subject.Slug">
+                            <span class="branch-subject-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.5A3.5 3.5 0 0 1 6.5 2H12v19H6.5A3.5 3.5 0 0 0 3 24zM21 5.5A3.5 3.5 0 0 0 17.5 2H12v19h5.5A3.5 3.5 0 0 1 21 24z" transform="translate(0 -1)" /></svg></span>
+                            <span><strong>@subject.Name</strong><small>Semester @subject.SemesterNumber · @subject.NoteCount @(subject.NoteCount == 1 ? "note" : "notes")</small></span>
+                            <svg class="branch-subject-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
+                        </a>
+                    }
+                </div>
+            }
+        </section>
+
+        <section class="branch-section" id="branch-notes">
+            <div class="branch-section-heading">
+                <h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3.5h10l4 4V21H5z" /><path d="M14 3v5h5M8 13h8m-8 4h8" /></svg>Latest Notes</h2>
+                <a class="branch-view-all" href="/notes?branch=@branch.Slug">Explore Notes <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6" /></svg></a>
+            </div>
+            @if (notes.Items.Count == 0)
+            {
+                <p class="empty-state">No published notes are available for this branch yet.</p>
+            }
+            else
+            {
+                <div class="catalog-grid">
+                    @foreach (var note in notes.Items)
+                    {
+                        <article class="card note-card">
+                            <p class="tag">Semester @note.SemesterNumber</p>
+                            <h3>@note.Title</h3>
+                            <p>@note.SubjectName</p>
+                            <a href="/notes/@note.Id">View details</a>
+                        </article>
+                    }
+                </div>
+            }
+        </section>
+    </div>
+</main>
+@await Component.InvokeAsync("Advertisement", new { placement = "Branch page" })

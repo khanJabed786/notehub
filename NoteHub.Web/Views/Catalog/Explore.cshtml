@@ -1,0 +1,172 @@
+@model NoteHub.Web.ViewModels.NoteSearchViewModel
+@{
+    ViewData["Title"] = "Explore Engineering Notes";
+}
+
+<main class="explore-page">
+    <section class="explore-hero">
+        <div class="explore-hero-inner">
+            <div class="explore-hero-copy">
+                <p class="explore-kicker">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8" /><path d="m16 16 5 5" /></svg>
+                    Explore Notes
+                </p>
+                <h1>Explore <span>Notes</span></h1>
+                <p class="explore-intro">Search and filter approved engineering notes.</p>
+                <div class="explore-topics" aria-label="Available study resources">
+                    <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3.5h10l4 4V21H5z" /><path d="M14 3v5h5M8 13h8m-8 4h8" /></svg>Study Notes</span>
+                    <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.5A3.5 3.5 0 0 1 6.5 2H12v19H6.5A3.5 3.5 0 0 0 3 24zM21 5.5A3.5 3.5 0 0 0 17.5 2H12v19h5.5A3.5 3.5 0 0 1 21 24z" transform="translate(0 -1)" /></svg>PYQs</span>
+                    <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 7-5 5 5 5m8-10 5 5-5 5m-3-8-2 6" /></svg>Lab Manuals</span>
+                    <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5Z" /><path d="M3 12l9 5 9-5M3 16l9 5 9-5" /></svg>Study Material</span>
+                </div>
+            </div>
+            <div class="explore-illustration" role="img" aria-label="Books, checklist, and graduation cap">
+                <svg viewBox="0 0 600 320" aria-hidden="true">
+                    <defs>
+                        <linearGradient id="explore-book-blue" x1="0" x2="1"><stop stop-color="#4f98ff" /><stop offset="1" stop-color="#1763df" /></linearGradient>
+                        <linearGradient id="explore-book-orange" x1="0" x2="1"><stop stop-color="#ffc24f" /><stop offset="1" stop-color="#ff8d16" /></linearGradient>
+                        <linearGradient id="explore-cap" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#285cb9" /><stop offset="1" stop-color="#102e76" /></linearGradient>
+                    </defs>
+                    <path d="M40 232c18-74 80-116 152-106 49-67 130-81 197-34 46-47 113-44 157-1 48 48 25 126-39 147-77 24-393 25-467 5Z" fill="#d9eaff" />
+                    <ellipse cx="320" cy="260" rx="238" ry="28" fill="#c4ddff" opacity=".8" />
+                    <g>
+                        <path d="M278 202h234l28 22v21H271v-22z" fill="#f3941d" />
+                        <path d="M282 196h225l30 19H272z" fill="url(#explore-book-orange)" />
+                        <path d="M280 242h251v18H280z" fill="#fff" />
+                        <path d="M280 255h251v8H280z" fill="#dbe8f9" />
+                        <path d="M308 153h181l30 19v21H301v-21z" fill="url(#explore-book-blue)" />
+                        <path d="M311 147h175l31 20H301z" fill="#75adff" />
+                        <path d="M314 169h169v16H314z" fill="#fff" />
+                        <path d="M314 181h169v6H314z" fill="#dbe8f9" />
+                    </g>
+                    <g>
+                        <path d="M385 95 491 53l111 42-111 43z" transform="translate(-16 0)" fill="url(#explore-cap)" />
+                        <path d="m413 95 78-31 81 31-81 31z" fill="#2857b8" />
+                        <path d="M488 97h9v63c0 12-19 12-19 0v-38" fill="none" stroke="#ffb400" stroke-linecap="round" stroke-width="8" />
+                        <path d="M451 78c20 13 43 17 70 14" fill="none" stroke="#ffb400" stroke-linecap="round" stroke-width="9" />
+                        <path d="m482 139 16 22h-32z" fill="#ffb400" />
+                    </g>
+                    <g transform="rotate(5 190 190)">
+                        <path d="M111 128h115a10 10 0 0 1 10 10v121H101V138a10 10 0 0 1 10-10Z" fill="#fff" stroke="#b9d4fa" stroke-width="5" />
+                        <path d="M129 128v-9a9 9 0 0 1 18 0v9m47 0v-9a9 9 0 0 1 18 0v9" fill="none" stroke="#3779df" stroke-linecap="round" stroke-width="7" />
+                        <path d="m121 163 8 8 15-17m-23 45 8 8 15-17m-23 45 8 8 15-17" fill="none" stroke="#27ad68" stroke-linecap="round" stroke-linejoin="round" stroke-width="7" />
+                        <path d="M158 165h48m-48 8h38m-38 37h48m-48 8h38m-38 37h48m-48 8h38" stroke="#b9c9df" stroke-linecap="round" stroke-width="5" />
+                    </g>
+                    <g>
+                        <path d="M77 229c-12-26-10-47 3-64 18 14 23 34 12 57m-14-26c-17-12-24-27-20-45 21 7 32 22 28 44m12 32c-2-26 7-44 25-53 8 21 3 40-17 57" fill="none" stroke="#26a862" stroke-linecap="round" stroke-linejoin="round" stroke-width="9" />
+                    </g>
+                    <g>
+                        <path d="M524 227c8-26 23-39 44-39 2 22-8 39-30 50m12-28c8-19 22-29 41-28-2 21-14 34-36 37m-17 31c16-18 34-23 53-15-9 20-26 29-49 24" fill="none" stroke="#26a862" stroke-linecap="round" stroke-linejoin="round" stroke-width="9" />
+                    </g>
+                </svg>
+            </div>
+        </div>
+    </section>
+
+    <div class="explore-content">
+        @await Component.InvokeAsync("Advertisement", new { placement = "Notes listing" })
+
+        <form class="catalog-filters explore-filters" method="get" action="/notes">
+            <div class="filter-search">
+                <label for="q"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8" /><path d="m16 16 5 5" /></svg>Search</label>
+                <input id="q" name="q" value="@Model.Query" placeholder="Title, subject or branch...">
+            </div>
+            <div>
+                <label for="branch"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5Z" /><path d="M3 12l9 5 9-5M3 16l9 5 9-5" /></svg>Branch</label>
+                <select id="branch" name="branch">
+                    <option value="">All branches</option>
+                    @foreach (var branch in Model.Branches)
+                    {
+                        <option value="@branch.Slug" selected="@(branch.Slug == Model.BranchSlug)">@branch.Name</option>
+                    }
+                </select>
+            </div>
+            <div>
+                <label for="semester"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M8 2v4m8-4v4M3 9h18m-13 4h2m4 0h2m-8 4h2" /></svg>Semester</label>
+                <select id="semester" name="semester">
+                    <option value="">All semesters</option>
+                    @for (var number = 1; number <= 8; number++)
+                    {
+                        <option value="@number" selected="@(number == Model.Semester)">Semester @number</option>
+                    }
+                </select>
+            </div>
+            <div>
+                <label for="subject"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.5A3.5 3.5 0 0 1 6.5 2H12v19H6.5A3.5 3.5 0 0 0 3 24zM21 5.5A3.5 3.5 0 0 0 17.5 2H12v19h5.5A3.5 3.5 0 0 1 21 24z" transform="translate(0 -1)" /></svg>Subject</label>
+                <select id="subject" name="subject">
+                    <option value="">All subjects</option>
+                    @foreach (var subject in Model.Subjects)
+                    {
+                        <option value="@subject.Slug" selected="@(subject.Slug == Model.SubjectSlug)">@subject.Name</option>
+                    }
+                </select>
+            </div>
+            <div>
+                <label for="sort"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18m-7-7 7 7 7-7M5 7l7-4 7 4" /></svg>Sort</label>
+                <select id="sort" name="sort">
+                    <option value="latest" selected="@(Model.Sort == "latest")">Latest</option>
+                    <option value="popular" selected="@(Model.Sort == "popular")">Most read</option>
+                    <option value="purchased" selected="@(Model.Sort == "purchased")">Most purchased</option>
+                </select>
+            </div>
+            <button type="submit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6.5 7.5V19l-3 1v-7.5z" /></svg>Apply Filters</button>
+        </form>
+
+        <div class="explore-results-heading">
+            <h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3.5h10l4 4V21H5z" /><path d="M14 3v5h5M8 13h8m-8 4h8" /></svg>@Model.Notes.TotalCount @(Model.Notes.TotalCount == 1 ? "Note Found" : "Notes Found")</h2>
+            @if (!string.IsNullOrWhiteSpace(Model.Query))
+            {
+                <p>for "@Model.Query"</p>
+            }
+            <div class="explore-view-toggle" role="group" aria-label="Note display">
+                <button type="button" data-layout="list" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5h12M9 12h12M9 19h12M3 5h.01M3 12h.01M3 19h.01" /></svg>List</button>
+                <button type="button" class="active" data-layout="grid" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" /></svg>Grid</button>
+            </div>
+        </div>
+
+        @if (Model.Notes.Items.Count == 0)
+        {
+            <p class="empty-state">No approved notes match these filters.</p>
+        }
+        else
+        {
+            <div class="explore-note-results grid-view">
+                @foreach (var note in Model.Notes.Items)
+                {
+                    <article class="explore-note-card">
+                        <span class="explore-pdf-icon" aria-hidden="true"><svg viewBox="0 0 64 64"><path d="M17 7h20l13 13v37H17z" /><path d="M37 7v14h13" /><rect x="11" y="34" width="42" height="19" rx="4" /><text x="32" y="48" text-anchor="middle">PDF</text></svg></span>
+                        <div class="explore-note-copy">
+                            <div class="explore-note-tags"><span>@note.BranchName</span><span>Semester @note.SemesterNumber</span></div>
+                            <h3>@note.Title</h3>
+                            <p class="explore-note-subject">@note.SubjectName</p>
+                            <div class="explore-note-meta">
+                                <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" /><circle cx="12" cy="12" r="3" /></svg>@note.ViewCount reads</span>
+                                <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4" /></svg>₹@note.DownloadPrice.ToString("0.00") download</span>
+                                @if (note.DownloadPrice <= 0)
+                                {
+                                    <span class="explore-free-tag"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 13 11 22l-9-9V2h11z" /><circle cx="7" cy="7" r="1.5" /></svg>Free</span>
+                                }
+                            </div>
+                        </div>
+                        <a class="explore-note-link" href="/notes/@note.Id">View Details <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6" /></svg></a>
+                    </article>
+                }
+            </div>
+        }
+
+        @if (Model.Notes.TotalPages > 1)
+        {
+            <nav class="pagination" aria-label="Search result pages">
+                @for (var pageNumber = 1; pageNumber <= Model.Notes.TotalPages; pageNumber++)
+                {
+                    <a class="@(pageNumber == Model.Notes.Page ? "active" : null)"
+                       href="/notes?q=@Uri.EscapeDataString(Model.Query ?? "")&amp;branch=@Model.BranchSlug&amp;semester=@Model.Semester&amp;subject=@Model.SubjectSlug&amp;sort=@Model.Sort&amp;page=@pageNumber">@pageNumber</a>
+                }
+            </nav>
+        }
+    </div>
+</main>
+
+@section Scripts {
+    <script src="~/js/explore-notes.js" asp-append-version="true"></script>
+}

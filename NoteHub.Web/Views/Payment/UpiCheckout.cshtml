@@ -1,0 +1,37 @@
+@{
+    Layout = "_Layout";
+}
+<main class="catalog-shell">
+    <section class="submission-form payment-options">
+        <p class="eyebrow">Pay directly by UPI</p>
+        <h1>@ViewBag.Title</h1>
+        <p>Pay exactly <strong>₹@(((decimal)ViewBag.Amount).ToString("0.00"))</strong> using the UPI ID or QR below. No NoteHub platform fee is added to UPI.</p>
+        @if (!string.IsNullOrWhiteSpace((string?)ViewBag.UpiId))
+        {
+            <p><strong>UPI ID:</strong> <span id="upi-id-value">@ViewBag.UpiId</span>
+                <button type="button" class="copy-upi-button" id="copy-upi-id" data-value="@ViewBag.UpiId">Copy UPI ID</button>
+            </p>
+        }
+        @if (!string.IsNullOrWhiteSpace((string?)ViewBag.UpiQrImagePath))
+        {
+            <img class="payment-qr-preview" src="@ViewBag.UpiQrImagePath" alt="UPI payment QR code" />
+        }
+        @if (!string.IsNullOrWhiteSpace((string?)ViewBag.UpiLink))
+        {
+            <a class="primary-action" href="@ViewBag.UpiLink">Open UPI app on this phone</a>
+            <p class="muted">This app link works only on a device with a UPI app installed. On a computer, use the UPI ID in your phone app or scan the QR with your phone. For automatic confirmation, use Razorpay checkout instead.</p>
+        }
+        <p id="upi-copy-status" class="muted" role="status" aria-live="polite"></p>
+        <form method="post" action="/payment/upi/submit/@ViewBag.NoteId">
+            @Html.AntiForgeryToken()
+            <div asp-validation-summary="All" class="validation-summary"></div>
+            <label for="paymentReference">UPI transaction reference / UTR</label>
+            <input id="paymentReference" name="paymentReference" value="@ViewBag.PaymentReference" minlength="6" maxlength="100" required autocomplete="off" />
+            <p class="muted">After paying, submit the reference shown by your UPI app. Your download unlocks after an admin checks and approves the payment. Do not enter your UPI PIN or OTP here.</p>
+            <button type="submit">Submit payment reference</button>
+        </form>
+    </section>
+</main>
+@section Scripts {
+    <script src="~/js/upi-checkout.js" asp-append-version="true"></script>
+}

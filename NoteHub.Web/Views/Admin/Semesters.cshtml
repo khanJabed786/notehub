@@ -1,0 +1,66 @@
+@model NoteHub.Web.ViewModels.SemesterManagementViewModel
+@{
+    Layout = "_AdminLayout";
+}
+@if (TempData["StatusMessage"] is string status)
+{
+    <div class="admin-alert success">@status</div>
+}
+<section class="admin-panel">
+    <h2>Add semester</h2>
+    @if (Model.Branches.Count == 0)
+    {
+        <p class="empty-state">Add a branch first, then you can add its semesters.</p>
+    }
+    else
+    {
+        <form method="post" action="/Admin/Semesters" class="taxonomy-form">
+            @Html.AntiForgeryToken()
+            <div asp-validation-summary="All" class="validation-summary"></div>
+            <label for="BranchId">Branch</label>
+            <select id="BranchId" name="BranchId" required>
+                <option value="">Select a branch</option>
+                @foreach (var branch in Model.Branches)
+                {
+                    <option value="@branch.Id">@branch.Name @(branch.IsActive ? "" : "(inactive)")</option>
+                }
+            </select>
+            <span asp-validation-for="BranchId" class="field-validation-error"></span>
+            <label for="Number">Semester number</label>
+            <input id="Number" name="Number" type="number" min="1" max="8" value="@Model.Number" required />
+            <span asp-validation-for="Number" class="field-validation-error"></span>
+            <button type="submit">Add semester</button>
+        </form>
+    }
+</section>
+<section class="admin-panel">
+    <h2>Semesters</h2>
+    @if (Model.Semesters.Count == 0)
+    {
+        <p class="empty-state">No semesters have been added.</p>
+    }
+    else
+    {
+        <div class="admin-table-wrap">
+            <table class="admin-table">
+                <thead><tr><th>Branch</th><th>Semester</th><th>Status</th><th>Action</th></tr></thead>
+                <tbody>
+                @foreach (var semester in Model.Semesters)
+                {
+                    <tr>
+                        <td>@semester.Branch.Name</td>
+                        <td>@semester.Name</td>
+                        <td>@(semester.IsActive ? "Active" : "Inactive")</td>
+                        <td>
+                            <form method="post" action="/Admin/Semesters/@semester.Id/Toggle">
+                                @Html.AntiForgeryToken()
+                                <button type="submit" class="table-action">@(semester.IsActive ? "Deactivate" : "Activate")</button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>

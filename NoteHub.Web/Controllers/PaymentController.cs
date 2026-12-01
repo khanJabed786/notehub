@@ -1,0 +1,771 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Globalization;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
+using NoteHub.Core.Entities;
+using NoteHub.Infrastructure.Data;
+using NoteHub.Infrastructure.Services;
+
+namespace NoteHub.Web.Controllers;
+
+[Route("payment")]
+public sealed class PaymentController(
+    NoteHubDbContext db,
+    IRazorpayService razorpay,
+    IConfiguration configuration,
+    IMemoryCache cache,
+    IPdfStorageService pdfStorage,
+    IAuditLogService auditLogs) : Controller
+{
+    [HttpPost("download/{noteId:guid}")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> CreateNoteOrder(Guid noteId, CancellationToken cancellationToken)
+    {
+        var note = await db.Notes.AsNoTracking()
+            .FirstOrDefaultAsync(x => x.Id == noteId && x.IsPublished && x.IsDownloadable, cancellationToken);
+        if (note is null)
+        {
+            return NotFound();
+        }
+        var existingEntitlement = await db.DownloadEntitlements.AsNoTracking()
+            .Where(x =>
+                x.NoteId == noteId &&
+                x.Purchase.Status == PurchaseStatus.Paid &&
+                !x.Revoked &&
+                x.ExpiresAtUtc > DateTime.UtcNow)
+            .OrderByDescending(x => x.ExpiresAtUtc)
+            .Select(x => x.PurchaseId)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (existingEntitlement != Guid.Empty)
+        {
+            return Redirect($"/payment/download-access/{existingEntitlement}");
+        }
+
+        if (note.DownloadPrice <= 0)
+        {
+            var pdfPath = string.IsNullOrWhiteSpace(note.PrivatePdfPath)
+                ? null
+                : pdfStorage.ResolveAbsolutePath(note.PrivatePdfPath);
+            if (pdfPath is null || !System.IO.File.Exists(pdfPath))
+            {
+                return NotFound();
+            }
+
+            var anonymousId = Request.Cookies["NH_ANON_SESSION"] ??
+                HttpContext.Connection.RemoteIpAddress?.ToString() ?? "anonymous";
+            db.DownloadLogs.Add(new DownloadLog
+            {
+                Id = Guid.NewGuid(),
+                NoteId = note.Id,
+                AnonymousSessionIdHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(anonymousId))).ToLowerInvariant(),
+                IpAddressHash = Convert.ToHexString(SHA256.HashData(
+                    Encoding.UTF8.GetBytes(HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown"))).ToLowerInvariant(),
+                DownloadedAtUtc = DateTime.UtcNow
+            });
+            await db.SaveChangesAsync(cancellationToken);
+            Response.Headers["Cache-Control"] = "private, no-store";
+            return PhysicalFile(pdfPath, "application/pdf", Path.GetFileName(pdfPath));
+        }
+
+        var (upiId, upiQrImagePath, feeType, feeValue) = await LoadPaymentSettingsAsync(cancellationToken);
+        upiId = string.IsNullOrWhiteSpace(note.UpiId) ? upiId : note.UpiId;
+        upiQrImagePath = string.IsNullOrWhiteSpace(note.UpiQrImagePath) ? upiQrImagePath : note.UpiQrImagePath;
+        var method = Request.Form["method"].ToString();
+        if (string.IsNullOrWhiteSpace(method))
+        {
+            ViewBag.NoteId = note.Id;
+            ViewBag.Title = note.Title;
+            ViewBag.BaseAmount = note.DownloadPrice;
+            ViewBag.FeeType = feeType;
+            ViewBag.FeeValue = feeValue;
+            var feeEstimate = PaymentFeeCalculator.Calculate(note.DownloadPrice, feeType, feeValue);
+            ViewBag.FeeAmount = feeEstimate;
+            ViewBag.TotalAmount = note.DownloadPrice + feeEstimate;
+            ViewBag.UpiEnabled = !string.IsNullOrWhiteSpace(upiId) || !string.IsNullOrWhiteSpace(upiQrImagePath);
+            ViewBag.RazorpayEnabled =
+                !string.IsNullOrWhiteSpace(configuration["Razorpay:KeyId"]) &&
+                !string.IsNullOrWhiteSpace(configuration["Razorpay:KeySecret"]);
+            return View("PaymentOptions");
+        }
+        if (method == "upi")
+        {
+            if (string.IsNullOrWhiteSpace(upiId) && string.IsNullOrWhiteSpace(upiQrImagePath))
+            {
+                TempData["PaymentError"] = "UPI payments are not configured yet.";
+                return Redirect($"/notes/{noteId}");
+            }
+            return ShowUpiCheckout(note, upiId, upiQrImagePath, "");
+        }
+        if (method != "razorpay")
+        {
+            return BadRequest();
+        }
+
+        var buyerToken = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
+        var fee = PaymentFeeCalculator.Calculate(note.DownloadPrice, feeType, feeValue);
+        var totalAmount = note.DownloadPrice + fee;
+        var purchase = new Purchase
+        {
+            Id = Guid.NewGuid(),
+            NoteId = noteId,
+            Status = PurchaseStatus.Pending,
+            Amount = totalAmount,
+            BaseAmount = note.DownloadPrice,
+            PlatformFee = fee,
+            PaymentMethod = "Razorpay",
+            Currency = "INR",
+            BuyerTokenHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(buyerToken))).ToLowerInvariant(),
+            RazorpayOrderId = "",
+            CreatedAtUtc = DateTime.UtcNow
+        };
+
+        var result = await razorpay.CreateOrderAsync(totalAmount, "INR", purchase.Id.ToString(), cancellationToken);
+        if (!result.Success || string.IsNullOrWhiteSpace(result.OrderId))
+        {
+            TempData["PaymentError"] = result.Error;
+            return Redirect($"/notes/{noteId}");
+        }
+        purchase.RazorpayOrderId = result.OrderId;
+        db.Purchases.Add(purchase);
+        await db.SaveChangesAsync(cancellationToken);
+        cache.Set($"buyer:{purchase.Id}", buyerToken, TimeSpan.FromMinutes(30));
+
+        ViewBag.KeyId = configuration["Razorpay:KeyId"];
+        ViewBag.PurchaseId = purchase.Id;
+        ViewBag.OrderId = purchase.RazorpayOrderId;
+        ViewBag.Amount = purchase.Amount;
+        ViewBag.BaseAmount = purchase.BaseAmount;
+        ViewBag.PlatformFee = purchase.PlatformFee;
+        ViewBag.Description = note.Title;
+        return View("Checkout");
+    }
+
+    [HttpPost("upi/submit/{noteId:guid}")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> SubmitUpiPayment(
+        Guid noteId,
+        string? paymentReference,
+        CancellationToken cancellationToken)
+    {
+        var note = await db.Notes.AsNoTracking().FirstOrDefaultAsync(
+            x => x.Id == noteId && x.IsPublished && x.IsDownloadable && x.DownloadPrice > 0,
+            cancellationToken);
+        if (note is null)
+        {
+            return NotFound();
+        }
+        var (upiId, upiQrImagePath, _, _) = await LoadPaymentSettingsAsync(cancellationToken);
+        upiId = string.IsNullOrWhiteSpace(note.UpiId) ? upiId : note.UpiId;
+        upiQrImagePath = string.IsNullOrWhiteSpace(note.UpiQrImagePath) ? upiQrImagePath : note.UpiQrImagePath;
+        if (string.IsNullOrWhiteSpace(upiId) && string.IsNullOrWhiteSpace(upiQrImagePath))
+        {
+            return BadRequest("UPI payments are not configured.");
+        }
+        var reference = paymentReference?.Trim().ToUpperInvariant() ?? "";
+        if (reference.Length is < 6 or > 100)
+        {
+            ModelState.AddModelError(nameof(paymentReference), "Enter a valid UPI transaction reference.");
+            return ShowUpiCheckout(note, upiId, upiQrImagePath, reference);
+        }
+        if (await db.Purchases.AnyAsync(x => x.PaymentReference == reference, cancellationToken))
+        {
+            ModelState.AddModelError(nameof(paymentReference), "This UPI transaction reference has already been submitted.");
+            return ShowUpiCheckout(note, upiId, upiQrImagePath, reference);
+        }
+
+        var id = Guid.NewGuid();
+        var buyerToken = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
+        db.Purchases.Add(new Purchase
+        {
+            Id = id,
+            NoteId = note.Id,
+            Status = PurchaseStatus.Pending,
+            Amount = note.DownloadPrice,
+            BaseAmount = note.DownloadPrice,
+            PlatformFee = 0m,
+            Currency = "INR",
+            PaymentMethod = "UPI",
+            PaymentReference = reference,
+            BuyerTokenHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(buyerToken))).ToLowerInvariant(),
+            RazorpayOrderId = $"upi_{id:N}",
+            CreatedAtUtc = DateTime.UtcNow
+        });
+        await db.SaveChangesAsync(cancellationToken);
+        return RedirectToAction(nameof(UpiStatus), new { purchaseId = id });
+    }
+
+    [HttpGet("upi-status/{purchaseId:guid}")]
+    public async Task<IActionResult> UpiStatus(Guid purchaseId, CancellationToken cancellationToken)
+    {
+        var purchase = await db.Purchases.AsNoTracking().Include(x => x.Note)
+            .FirstOrDefaultAsync(x => x.Id == purchaseId && x.PaymentMethod == "UPI", cancellationToken);
+        if (purchase is null)
+        {
+            return NotFound();
+        }
+        if (purchase.Status == PurchaseStatus.Paid)
+        {
+            return RedirectToAction(nameof(DownloadAccessPage), new { purchaseId });
+        }
+        ViewData["Title"] = "UPI payment status";
+        return View("UpiStatus", purchase);
+    }
+
+    [Authorize(Roles = "Admin")]
+    [HttpPost("/Admin/Payments/{purchaseId:guid}/ApproveUpi")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ApproveUpi(Guid purchaseId, CancellationToken cancellationToken)
+    {
+        var purchase = await db.Purchases.FirstOrDefaultAsync(x => x.Id == purchaseId, cancellationToken);
+        if (purchase is null || purchase.PaymentMethod != "UPI" || !purchase.NoteId.HasValue)
+        {
+            return NotFound();
+        }
+        if (purchase.Status != PurchaseStatus.Paid)
+        {
+            purchase.Status = PurchaseStatus.Paid;
+            purchase.PaidAtUtc = DateTime.UtcNow;
+            await EnsureEntitlementAsync(purchase, cancellationToken);
+            await db.SaveChangesAsync(cancellationToken);
+            await auditLogs.WriteAsync("UpiPaymentApproved", User.Identity?.Name, "Purchase", purchase.Id.ToString(),
+                purchase.PaymentReference, HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown");
+        }
+        return Redirect("/Admin/Payments");
+    }
+
+    [Authorize(Roles = "Admin")]
+    [HttpPost("/Admin/Payments/{purchaseId:guid}/RejectUpi")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> RejectUpi(Guid purchaseId, CancellationToken cancellationToken)
+    {
+        var purchase = await db.Purchases.FirstOrDefaultAsync(x => x.Id == purchaseId, cancellationToken);
+        if (purchase is null || purchase.PaymentMethod != "UPI" || purchase.Status != PurchaseStatus.Pending)
+        {
+            return NotFound();
+        }
+        purchase.Status = PurchaseStatus.Failed;
+        await db.SaveChangesAsync(cancellationToken);
+        await auditLogs.WriteAsync("UpiPaymentRejected", User.Identity?.Name, "Purchase", purchase.Id.ToString(),
+            purchase.PaymentReference, HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown");
+        return Redirect("/Admin/Payments");
+    }
+
+    [HttpPost("package/{packageId:guid}")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> CreatePackageOrder(Guid packageId, CancellationToken cancellationToken)
+    {
+        var package = await db.Packages.AsNoTracking()
+            .Include(x => x.PackageNotes)
+            .ThenInclude(x => x.Note)
+            .FirstOrDefaultAsync(x =>
+                x.Id == packageId && x.IsActive && x.Branch.IsActive && x.Semester.IsActive &&
+                x.PackageNotes.Any(item =>
+                    item.Note.IsPublished &&
+                    item.Note.Branch.IsActive &&
+                    item.Note.Semester.IsActive &&
+                    item.Note.Subject.IsActive),
+                cancellationToken);
+        if (package is null)
+        {
+            return NotFound();
+        }
+        var buyerToken = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
+        var purchase = new Purchase
+        {
+            Id = Guid.NewGuid(),
+            PackageId = packageId,
+            Status = PurchaseStatus.Pending,
+            Amount = package.DiscountedPrice,
+            BaseAmount = package.DiscountedPrice,
+            PlatformFee = 0m,
+            PaymentMethod = "Razorpay",
+            Currency = "INR",
+            BuyerTokenHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(buyerToken))).ToLowerInvariant(),
+            RazorpayOrderId = "",
+            CreatedAtUtc = DateTime.UtcNow
+        };
+        var result = await razorpay.CreateOrderAsync(package.DiscountedPrice, "INR", purchase.Id.ToString(), cancellationToken);
+        if (!result.Success || string.IsNullOrWhiteSpace(result.OrderId))
+        {
+            TempData["PaymentError"] = result.Error;
+            return Redirect($"/packages/{packageId}");
+        }
+        purchase.RazorpayOrderId = result.OrderId;
+        db.Purchases.Add(purchase);
+        await db.SaveChangesAsync(cancellationToken);
+        cache.Set($"buyer:{purchase.Id}", buyerToken, TimeSpan.FromMinutes(30));
+        ViewBag.KeyId = configuration["Razorpay:KeyId"];
+        ViewBag.PurchaseId = purchase.Id;
+        ViewBag.OrderId = purchase.RazorpayOrderId;
+        ViewBag.Amount = purchase.Amount;
+        ViewBag.Description = package.Title;
+        return View("Checkout");
+    }
+
+    [HttpPost("verify")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Verify(
+        Guid purchaseId,
+        string razorpayOrderId,
+        string razorpayPaymentId,
+        string razorpaySignature,
+        CancellationToken cancellationToken)
+    {
+        if (!razorpay.VerifyCheckoutSignature(razorpayOrderId, razorpayPaymentId, razorpaySignature))
+        {
+            return BadRequest("Invalid payment signature.");
+        }
+
+        var purchase = await db.Purchases.FirstOrDefaultAsync(x => x.Id == purchaseId, cancellationToken);
+        if (purchase is null || purchase.RazorpayOrderId != razorpayOrderId)
+        {
+            return NotFound();
+        }
+        if (purchase.Status == PurchaseStatus.Paid)
+        {
+            return purchase.PackageId.HasValue
+                ? Redirect($"/payment/package-access/{purchase.Id}")
+                : Redirect($"/payment/download-access/{purchase.Id}");
+        }
+
+        purchase.RazorpayPaymentId = razorpayPaymentId;
+        var payment = await razorpay.GetPaymentAsync(razorpayPaymentId, cancellationToken);
+        if (!payment.Success)
+        {
+            await db.SaveChangesAsync(cancellationToken);
+            ViewData["Title"] = "Confirming your payment";
+            ViewBag.PurchaseId = purchase.Id;
+            ViewBag.PaymentMessage = "Payment was sent to Razorpay, but NoteHub could not confirm it yet. We will check again automatically. Please do not pay again.";
+            return View("PaymentPending");
+        }
+
+        if (payment.OrderId != purchase.RazorpayOrderId ||
+            payment.Amount != ToMinorUnits(purchase.Amount) ||
+            payment.Currency != purchase.Currency)
+        {
+            return BadRequest("Payment details do not match this order.");
+        }
+
+        if (payment.Status == "captured")
+        {
+            await ConfirmRazorpayPurchaseAsync(purchase, razorpayPaymentId, cancellationToken);
+            return purchase.PackageId.HasValue
+                ? Redirect($"/payment/package-access/{purchase.Id}")
+                : Redirect($"/payment/download-access/{purchase.Id}");
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+        ViewData["Title"] = "Confirming your payment";
+        ViewBag.PurchaseId = purchase.Id;
+        ViewBag.PaymentMessage = "Your payment is still processing. NoteHub will check Razorpay and open your download as soon as payment is confirmed. Please do not pay again.";
+        return View("PaymentPending");
+    }
+
+    [HttpGet("check/{purchaseId:guid}")]
+    public async Task<IActionResult> CheckPayment(Guid purchaseId, CancellationToken cancellationToken)
+    {
+        Response.Headers["Cache-Control"] = "no-store";
+        Response.Headers["Pragma"] = "no-cache";
+        var purchase = await db.Purchases.FirstOrDefaultAsync(
+            x => x.Id == purchaseId && x.PaymentMethod == "Razorpay",
+            cancellationToken);
+        if (purchase is null)
+        {
+            return NotFound();
+        }
+
+        var redirectUrl = purchase.PackageId.HasValue
+            ? $"/payment/package-access/{purchase.Id}"
+            : $"/payment/download-access/{purchase.Id}";
+        if (purchase.Status == PurchaseStatus.Paid)
+        {
+            return Json(new { paid = true, redirectUrl });
+        }
+        if (string.IsNullOrWhiteSpace(purchase.RazorpayPaymentId))
+        {
+            return Json(new { paid = false, retryAfterSeconds = 3 });
+        }
+
+        var pollKey = $"payment-check:{purchase.Id}";
+        if (cache.TryGetValue(pollKey, out _))
+        {
+            return Json(new { paid = false, retryAfterSeconds = 3 });
+        }
+        cache.Set(pollKey, true, TimeSpan.FromSeconds(3));
+
+        var payment = await razorpay.GetPaymentAsync(purchase.RazorpayPaymentId, cancellationToken);
+        if (!payment.Success)
+        {
+            return Json(new { paid = false, retryAfterSeconds = 3 });
+        }
+        if (payment.OrderId != purchase.RazorpayOrderId ||
+            payment.Amount != ToMinorUnits(purchase.Amount) ||
+            payment.Currency != purchase.Currency)
+        {
+            return StatusCode(StatusCodes.Status409Conflict);
+        }
+        if (payment.Status != "captured")
+        {
+            return Json(new { paid = false, retryAfterSeconds = 3 });
+        }
+
+        await ConfirmRazorpayPurchaseAsync(purchase, purchase.RazorpayPaymentId, cancellationToken);
+        return Json(new { paid = true, redirectUrl });
+    }
+
+    [HttpGet("download-access/{purchaseId:guid}")]
+    public async Task<IActionResult> DownloadAccessPage(Guid purchaseId, CancellationToken cancellationToken)
+    {
+        var entitlement = await db.DownloadEntitlements
+            .Include(x => x.Note)
+            .Include(x => x.Purchase)
+            .FirstOrDefaultAsync(x =>
+                x.PurchaseId == purchaseId &&
+                x.Purchase.Status == PurchaseStatus.Paid &&
+                !x.Revoked &&
+                x.ExpiresAtUtc > DateTime.UtcNow,
+                cancellationToken);
+        if (entitlement is null)
+        {
+            return NotFound();
+        }
+        ViewBag.PurchaseId = purchaseId;
+        ViewBag.Note = entitlement.Note;
+        ViewBag.ExpiresAt = entitlement.ExpiresAtUtc;
+        return View("DownloadAccess");
+    }
+
+    [HttpGet("package-access/{purchaseId:guid}")]
+    public async Task<IActionResult> PackageAccessPage(Guid purchaseId, CancellationToken cancellationToken)
+    {
+        var entitlement = await db.PackageEntitlements.AsNoTracking()
+            .Include(x => x.Purchase)
+            .Include(x => x.Package)
+                .ThenInclude(x => x.Branch)
+            .Include(x => x.Package)
+                .ThenInclude(x => x.Semester)
+            .Include(x => x.Package)
+                .ThenInclude(x => x.PackageNotes)
+                    .ThenInclude(x => x.Note)
+                        .ThenInclude(x => x.Subject)
+            .FirstOrDefaultAsync(x =>
+                x.PurchaseId == purchaseId &&
+                x.ExpiresAtUtc > DateTime.UtcNow &&
+                x.Purchase.Status == PurchaseStatus.Paid,
+                cancellationToken);
+        if (entitlement is null)
+        {
+            return NotFound();
+        }
+        Response.Headers["Cache-Control"] = "private, no-store";
+        ViewData["Title"] = "Package downloads";
+        return View("PackageAccess", entitlement);
+    }
+
+    [HttpPost("package-download/{purchaseId:guid}/{noteId:guid}")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> DownloadPackageNote(
+        Guid purchaseId,
+        Guid noteId,
+        CancellationToken cancellationToken)
+    {
+        var entitlement = await db.PackageEntitlements.AsNoTracking()
+            .Include(x => x.Purchase)
+            .Include(x => x.Package)
+                .ThenInclude(x => x.PackageNotes)
+                    .ThenInclude(x => x.Note)
+            .FirstOrDefaultAsync(x =>
+                x.PurchaseId == purchaseId &&
+                x.Purchase.Status == PurchaseStatus.Paid &&
+                x.ExpiresAtUtc > DateTime.UtcNow &&
+                x.Package.PackageNotes.Any(item => item.NoteId == noteId),
+                cancellationToken);
+        var note = entitlement?.Package.PackageNotes.FirstOrDefault(x => x.NoteId == noteId)?.Note;
+        var pdfPath = note is null || string.IsNullOrWhiteSpace(note.PrivatePdfPath)
+            ? null
+            : pdfStorage.ResolveAbsolutePath(note.PrivatePdfPath);
+        if (note is null || pdfPath is null || !System.IO.File.Exists(pdfPath))
+        {
+            return NotFound();
+        }
+
+        var anonymousId = Request.Cookies["NH_ANON_SESSION"] ??
+            HttpContext.Connection.RemoteIpAddress?.ToString() ?? "anonymous";
+        db.DownloadLogs.Add(new DownloadLog
+        {
+            Id = Guid.NewGuid(),
+            NoteId = note.Id,
+            PurchaseId = purchaseId,
+            AnonymousSessionIdHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(anonymousId))).ToLowerInvariant(),
+            IpAddressHash = Convert.ToHexString(SHA256.HashData(
+                Encoding.UTF8.GetBytes(HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown"))).ToLowerInvariant(),
+            DownloadedAtUtc = DateTime.UtcNow
+        });
+        await db.SaveChangesAsync(cancellationToken);
+        Response.Headers["Cache-Control"] = "private, no-store";
+        return PhysicalFile(pdfPath, "application/pdf", Path.GetFileName(pdfPath));
+    }
+
+    [HttpPost("download/{purchaseId:guid}/{noteId:guid}")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> DownloadAccess(Guid purchaseId, Guid noteId, CancellationToken cancellationToken)
+    {
+        var entitlement = await db.DownloadEntitlements
+            .Include(x => x.Note)
+            .FirstOrDefaultAsync(x =>
+                x.PurchaseId == purchaseId &&
+                x.NoteId == noteId &&
+                x.Purchase.Status == PurchaseStatus.Paid &&
+                !x.Revoked &&
+                x.ExpiresAtUtc > DateTime.UtcNow,
+                cancellationToken);
+        if (entitlement is null)
+        {
+            return NotFound();
+        }
+
+        var note = entitlement.Note;
+        var pdfPath = string.IsNullOrWhiteSpace(note.PrivatePdfPath)
+            ? null
+            : pdfStorage.ResolveAbsolutePath(note.PrivatePdfPath);
+        if (pdfPath is null || !System.IO.File.Exists(pdfPath))
+        {
+            return NotFound();
+        }
+        var sessionHash = Convert.ToHexString(SHA256.HashData(
+            Encoding.UTF8.GetBytes(Request.Cookies["NH_ANON_SESSION"] ?? HttpContext.Connection.RemoteIpAddress?.ToString() ?? "anonymous"))).ToLowerInvariant();
+        db.DownloadLogs.Add(new DownloadLog
+        {
+            Id = Guid.NewGuid(),
+            NoteId = note.Id,
+            PurchaseId = purchaseId,
+            AnonymousSessionIdHash = sessionHash,
+            IpAddressHash = Convert.ToHexString(SHA256.HashData(
+                Encoding.UTF8.GetBytes(HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown"))).ToLowerInvariant(),
+            DownloadedAtUtc = DateTime.UtcNow
+        });
+        await db.SaveChangesAsync(cancellationToken);
+        var stream = System.IO.File.Open(pdfPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+        Response.Headers["Cache-Control"] = "private, no-store";
+        Response.Headers["Content-Disposition"] = $"attachment; filename=\"{Path.GetFileName(pdfPath)}\"";
+        return File(stream, "application/pdf");
+    }
+
+    [HttpPost("webhook")]
+    [IgnoreAntiforgeryToken]
+    public async Task<IActionResult> Webhook(CancellationToken cancellationToken)
+    {
+        using var reader = new StreamReader(Request.Body);
+        var bodyText = await reader.ReadToEndAsync(cancellationToken);
+        var body = Encoding.UTF8.GetBytes(bodyText);
+        if (!razorpay.VerifyWebhookSignature(body, Request.Headers["X-Razorpay-Signature"].FirstOrDefault()))
+        {
+            return Unauthorized();
+        }
+
+        using var document = JsonDocument.Parse(bodyText);
+        var eventId = document.RootElement.TryGetProperty("event", out var eventElement)
+            ? eventElement.GetString() ?? ""
+            : "";
+        var paymentId = "";
+        var refundId = "";
+        long? refundAmountMinor = null;
+        long? paymentAmountMinor = null;
+        var paymentCurrency = "";
+        var paymentStatus = "";
+        var orderId = "";
+        if (document.RootElement.TryGetProperty("payload", out var payload) &&
+            payload.TryGetProperty("payment", out var payment) &&
+            payment.TryGetProperty("entity", out var entity))
+        {
+            paymentId = entity.TryGetProperty("id", out var pid) ? pid.GetString() ?? "" : "";
+            orderId = entity.TryGetProperty("order_id", out var oid) ? oid.GetString() ?? "" : "";
+            paymentStatus = entity.TryGetProperty("status", out var statusElement) ? statusElement.GetString() ?? "" : "";
+            paymentCurrency = entity.TryGetProperty("currency", out var currencyElement) ? currencyElement.GetString() ?? "" : "";
+            if (entity.TryGetProperty("amount", out var paymentAmount) &&
+                paymentAmount.TryGetInt64(out var paymentAmountValue))
+            {
+                paymentAmountMinor = paymentAmountValue;
+            }
+            if (entity.TryGetProperty("amount_refunded", out var paymentRefundAmount) &&
+                paymentRefundAmount.TryGetInt64(out var paymentRefundAmountMinor))
+            {
+                refundAmountMinor = paymentRefundAmountMinor;
+            }
+        }
+        if (payload.TryGetProperty("refund", out var refund) &&
+            refund.TryGetProperty("entity", out var refundEntity))
+        {
+            refundId = refundEntity.TryGetProperty("id", out var rid) ? rid.GetString() ?? "" : "";
+            paymentId = refundEntity.TryGetProperty("payment_id", out var rpid) ? rpid.GetString() ?? "" : paymentId;
+            if (refundEntity.TryGetProperty("amount", out var refundAmount) &&
+                refundAmount.TryGetInt64(out var amountMinor))
+            {
+                refundAmountMinor = amountMinor;
+            }
+        }
+        if (string.IsNullOrWhiteSpace(orderId) && string.IsNullOrWhiteSpace(paymentId))
+        {
+            return Ok();
+        }
+
+        var purchase = !string.IsNullOrWhiteSpace(orderId)
+            ? await db.Purchases.FirstOrDefaultAsync(x => x.RazorpayOrderId == orderId, cancellationToken)
+            : await db.Purchases.FirstOrDefaultAsync(x => x.RazorpayPaymentId == paymentId, cancellationToken);
+        if (purchase is null)
+        {
+            return Ok();
+        }
+        var payloadHash = Convert.ToHexString(SHA256.HashData(body)).ToLowerInvariant();
+        var providerEventId = $"{eventId}:{(string.IsNullOrWhiteSpace(refundId) ? paymentId : refundId)}";
+        if (await db.PaymentTransactions.AnyAsync(x => x.ProviderEventId == providerEventId, cancellationToken))
+        {
+            return Ok();
+        }
+
+        db.PaymentTransactions.Add(new PaymentTransaction
+        {
+            Id = Guid.NewGuid(),
+            PurchaseId = purchase.Id,
+            ProviderEventId = providerEventId,
+            EventType = eventId,
+            PayloadHash = payloadHash,
+            SignatureValid = true,
+            ProcessedAtUtc = DateTime.UtcNow
+        });
+        if (eventId == "payment.captured" &&
+            paymentStatus == "captured" &&
+            orderId == purchase.RazorpayOrderId &&
+            paymentAmountMinor == ToMinorUnits(purchase.Amount) &&
+            paymentCurrency == purchase.Currency)
+        {
+            purchase.Status = PurchaseStatus.Paid;
+            purchase.RazorpayPaymentId = paymentId;
+            purchase.PaidAtUtc ??= DateTime.UtcNow;
+            await EnsureEntitlementAsync(purchase, cancellationToken);
+        }
+        else if (eventId == "payment.failed" && purchase.Status == PurchaseStatus.Pending)
+        {
+            purchase.Status = PurchaseStatus.Failed;
+        }
+        else if ((eventId is "refund.processed" or "payment.refunded") &&
+                 refundAmountMinor.HasValue &&
+                 refundAmountMinor.Value >= decimal.ToInt64(decimal.Round(purchase.Amount * 100, 0, MidpointRounding.AwayFromZero)))
+        {
+            purchase.Status = PurchaseStatus.Refunded;
+            var downloadEntitlements = await db.DownloadEntitlements
+                .Where(x => x.PurchaseId == purchase.Id && !x.Revoked)
+                .ToListAsync(cancellationToken);
+            foreach (var entitlement in downloadEntitlements)
+            {
+                entitlement.Revoked = true;
+            }
+            var packageEntitlements = await db.PackageEntitlements
+                .Where(x => x.PurchaseId == purchase.Id && x.ExpiresAtUtc > DateTime.UtcNow)
+                .ToListAsync(cancellationToken);
+            foreach (var entitlement in packageEntitlements)
+            {
+                entitlement.ExpiresAtUtc = DateTime.UtcNow;
+            }
+        }
+        await db.SaveChangesAsync(cancellationToken);
+        return Ok();
+    }
+
+    private async Task EnsureEntitlementAsync(Purchase purchase, CancellationToken cancellationToken)
+    {
+        if (purchase.NoteId.HasValue &&
+            !await db.DownloadEntitlements.AnyAsync(x => x.PurchaseId == purchase.Id, cancellationToken))
+        {
+            var accessToken = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
+            db.DownloadEntitlements.Add(new DownloadEntitlement
+            {
+                Id = Guid.NewGuid(),
+                PurchaseId = purchase.Id,
+                NoteId = purchase.NoteId.Value,
+                AccessTokenHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(accessToken))).ToLowerInvariant(),
+                ExpiresAtUtc = DateTime.UtcNow.AddHours(24),
+                CreatedAtUtc = DateTime.UtcNow
+            });
+            cache.Set($"download:{purchase.Id}:{purchase.NoteId}", accessToken, TimeSpan.FromHours(24));
+        }
+
+        else if (purchase.PackageId.HasValue &&
+                 !await db.PackageEntitlements.AnyAsync(x => x.PurchaseId == purchase.Id, cancellationToken))
+        {
+            var accessToken = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
+            db.PackageEntitlements.Add(new PackageEntitlement
+            {
+                Id = Guid.NewGuid(),
+                PurchaseId = purchase.Id,
+                PackageId = purchase.PackageId.Value,
+                AccessTokenHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(accessToken))).ToLowerInvariant(),
+                ExpiresAtUtc = DateTime.UtcNow.AddDays(365),
+                CreatedAtUtc = DateTime.UtcNow
+            });
+        }
+    }
+
+    private async Task ConfirmRazorpayPurchaseAsync(
+        Purchase purchase,
+        string paymentId,
+        CancellationToken cancellationToken)
+    {
+        if (purchase.Status == PurchaseStatus.Paid)
+        {
+            return;
+        }
+        purchase.RazorpayPaymentId = paymentId;
+        purchase.Status = PurchaseStatus.Paid;
+        purchase.PaidAtUtc = DateTime.UtcNow;
+        await EnsureEntitlementAsync(purchase, cancellationToken);
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    private static long ToMinorUnits(decimal amount) =>
+        decimal.ToInt64(decimal.Round(amount * 100, 0, MidpointRounding.AwayFromZero));
+
+    private async Task<(string UpiId, string? UpiQrImagePath, string FeeType, decimal FeeValue)> LoadPaymentSettingsAsync(
+        CancellationToken cancellationToken)
+    {
+        var values = await db.SiteSettings.AsNoTracking()
+            .Where(x => x.Key.StartsWith("Payment:"))
+            .ToDictionaryAsync(x => x.Key, x => x.Value, cancellationToken);
+        var feeType = values.GetValueOrDefault("Payment:FeeType") == "percentage" ? "percentage" : "fixed";
+        var feeValue = decimal.TryParse(
+            values.GetValueOrDefault("Payment:FeeValue"),
+            NumberStyles.Number,
+            CultureInfo.InvariantCulture,
+            out var parsedFee) && parsedFee >= 0
+                ? parsedFee
+                : 0m;
+        if (feeType == "percentage")
+        {
+            feeValue = Math.Min(feeValue, 100m);
+        }
+        return (
+            values.GetValueOrDefault("Payment:UpiId") ?? "",
+            values.GetValueOrDefault("Payment:UpiQrImagePath"),
+            feeType,
+            feeValue);
+    }
+
+    private IActionResult ShowUpiCheckout(Note note, string upiId, string? upiQrImagePath, string paymentReference)
+    {
+        ViewBag.NoteId = note.Id;
+        ViewBag.Title = note.Title;
+        ViewBag.Amount = note.DownloadPrice;
+        ViewBag.UpiId = upiId;
+        ViewBag.UpiQrImagePath = upiQrImagePath;
+        ViewBag.PaymentReference = paymentReference;
+        ViewBag.UpiLink = string.IsNullOrWhiteSpace(upiId)
+            ? null
+            : $"upi://pay?pa={Uri.EscapeDataString(upiId)}&pn=NoteHub&am={note.DownloadPrice.ToString("0.00", CultureInfo.InvariantCulture)}&cu=INR&tn={Uri.EscapeDataString(note.Title)}";
+        return View("UpiCheckout");
+    }
+
+}

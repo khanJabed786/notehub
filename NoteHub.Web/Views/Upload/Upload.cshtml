@@ -1,0 +1,40 @@
+@model NoteHub.Web.ViewModels.AdminUploadViewModel
+@{
+    Layout = "_AdminLayout";
+}
+<section class="admin-panel password-panel">
+    <h2>Upload a PDF</h2>
+    <form method="post" action="/Admin/Upload" enctype="multipart/form-data">
+        @Html.AntiForgeryToken()
+        <div asp-validation-summary="All" class="validation-summary"></div>
+        <label asp-for="Title">Title</label>
+        <input asp-for="Title" />
+        <label asp-for="Description">Description</label>
+        <textarea asp-for="Description"></textarea>
+        <label asp-for="BranchId">Branch</label>
+        <select asp-for="BranchId">
+            <option value="">Select branch</option>
+            @foreach (var branch in (IEnumerable<NoteHub.Core.Entities.Branch>)ViewBag.Branches)
+            { <option value="@branch.Id" selected="@(Model.BranchId == branch.Id)">@branch.Name</option> }
+        </select>
+        <label asp-for="SemesterId">Semester</label>
+        <select asp-for="SemesterId">
+            <option value="">Select semester</option>
+            @foreach (var semester in (IEnumerable<NoteHub.Core.Entities.Semester>)ViewBag.Semesters)
+            { <option value="@semester.Id" data-branch="@semester.BranchId" selected="@(Model.SemesterId == semester.Id)">@semester.Branch.Name · @semester.Name</option> }
+        </select>
+        <label asp-for="SubjectName">Subject</label>
+        <input asp-for="SubjectName" maxlength="150" />
+        <span asp-validation-for="SubjectName" class="field-validation-error"></span>
+        <label asp-for="DownloadPrice">Download price (INR)</label>
+        <input asp-for="DownloadPrice" type="number" min="0" step="0.01" />
+        <label><input asp-for="IsDownloadable" /> Downloadable</label>
+        <label asp-for="Pdf">PDF file</label>
+        <input asp-for="Pdf" type="file" accept=".pdf,application/pdf" />
+        <p class="muted">Uploaded files stay private until an administrator verifies and publishes them.</p>
+        <button type="submit">Upload for verification</button>
+    </form>
+</section>
+@section Scripts {
+    <script src="~/js/taxonomy-select.js" asp-append-version="true"></script>
+}

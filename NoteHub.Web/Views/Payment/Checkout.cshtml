@@ -1,0 +1,30 @@
+@{
+    Layout = "_Layout";
+}
+<main class="catalog-shell">
+    <section class="submission-form">
+        <p class="eyebrow">Secure checkout</p>
+        <h1>Complete your payment</h1>
+        <p>@ViewBag.Description</p>
+        <p>To pay from your phone with UPI, select a UPI app in Razorpay Checkout. NoteHub checks the payment with Razorpay and opens access after it is confirmed.</p>
+        @if ((decimal)ViewBag.PlatformFee > 0)
+        {
+            <p>Note price: ₹@(((decimal)ViewBag.BaseAmount).ToString("0.00"))</p>
+            <p>Razorpay platform fee: ₹@(((decimal)ViewBag.PlatformFee).ToString("0.00"))</p>
+        }
+        <p><strong>Total: ₹@(((decimal)ViewBag.Amount).ToString("0.00")) INR</strong></p>
+        @Html.AntiForgeryToken()
+        <button id="razorpay-button"
+                type="button"
+                data-key="@ViewBag.KeyId"
+                data-amount="@(((decimal)ViewBag.Amount * 100).ToString("0"))"
+                data-currency="INR"
+                data-description="@ViewBag.Description"
+                data-order-id="@ViewBag.OrderId"
+                data-purchase-id="@ViewBag.PurchaseId">Continue to UPI / online payment</button>
+    </section>
+</main>
+@section Scripts {
+    <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+    <script src="~/js/checkout.js" asp-append-version="true"></script>
+}

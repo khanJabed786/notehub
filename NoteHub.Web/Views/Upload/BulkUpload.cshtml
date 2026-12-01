@@ -1,0 +1,42 @@
+@model NoteHub.Web.ViewModels.BulkUploadViewModel
+@{
+    Layout = "_AdminLayout";
+}
+<section class="admin-panel password-panel">
+    @if (TempData["StatusMessage"] is string status)
+    { <div class="admin-alert success">@status</div> }
+    <h2>Bulk PDF upload</h2>
+    <form method="post" action="/Admin/BulkUpload" enctype="multipart/form-data">
+        @Html.AntiForgeryToken()
+        <div asp-validation-summary="All" class="validation-summary"></div>
+        <label for="files">PDF files</label>
+        <input id="files" name="Files" type="file" accept=".pdf,application/pdf" multiple required />
+        <span asp-validation-for="Files" class="field-validation-error"></span>
+        <label for="BranchId">Branch</label>
+        <select id="BranchId" name="BranchId" required>
+            <option value="">Select branch</option>
+            @foreach (var branch in Model.Branches)
+            {
+                <option value="@branch.Id" selected="@(Model.BranchId == branch.Id)">@branch.Name</option>
+            }
+        </select>
+        <label for="SemesterId">Semester</label>
+        <select id="SemesterId" name="SemesterId" required>
+            <option value="">Select semester</option>
+            @foreach (var semester in Model.Semesters)
+            {
+                <option value="@semester.Id" data-branch="@semester.BranchId" selected="@(Model.SemesterId == semester.Id)">@semester.Branch.Name · @semester.Name</option>
+            }
+        </select>
+        <label for="SubjectName">Subject</label>
+        <input id="SubjectName" name="SubjectName" value="@Model.SubjectName" maxlength="150" required />
+        <span asp-validation-for="SubjectName" class="field-validation-error"></span>
+        <label for="downloadPrice">Download price (INR)</label>
+        <input id="downloadPrice" name="DownloadPrice" type="number" value="@Model.DownloadPrice" min="0" max="100000" step="0.01" />
+        <p class="muted">Bulk uploads are kept unpublished until verified in Notes Management.</p>
+        <button type="submit">Upload for verification</button>
+    </form>
+</section>
+@section Scripts {
+    <script src="~/js/taxonomy-select.js" asp-append-version="true"></script>
+}

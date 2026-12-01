@@ -1,0 +1,27 @@
+@model IReadOnlyList<NoteHub.Core.Entities.AdSetting>
+@{
+    Layout = "_AdminLayout";
+    var placements = new[] { "Homepage banner", "Notes listing", "Branch page", "Subject page", "PDF reader sidebar", "Below reader", "Footer" };
+}
+<section class="admin-panel">
+    @if (TempData["ErrorMessage"] is string error)
+    { <div class="admin-alert error">@error</div> }
+    @if (TempData["StatusMessage"] is string status)
+    { <div class="admin-alert success">@status</div> }
+    <h2>Advertisement placements</h2>
+    <p>Use placeholders until a real Google AdSense publisher account is provided. Never enter fake IDs.</p>
+    @foreach (var placement in placements)
+    {
+        var setting = Model.FirstOrDefault(x => x.Placement == placement);
+        <form method="post" action="/Admin/Ads" class="ad-setting-form">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="placement" value="@placement" />
+            <strong>@placement</strong>
+            <label class="ad-enabled"><input type="checkbox" name="isEnabled" value="true" checked="@(setting?.IsEnabled == true)" /> Enabled</label>
+            <label>Publisher ID<input name="publisherId" value="@setting?.PublisherId" placeholder="ca-pub-1234567890123456" maxlength="50" /></label>
+            <label>Ad unit ID<input name="adUnitId" value="@setting?.AdUnitId" placeholder="1234567890" maxlength="50" /></label>
+            <label>ads.txt entry<textarea name="adsTxtContent" rows="2" maxlength="5000" placeholder="google.com, pub-1234567890123456, DIRECT, f08c47fec0942fa0">@setting?.AdsTxtContent</textarea></label>
+            <button type="submit">Save</button>
+        </form>
+    }
+</section>

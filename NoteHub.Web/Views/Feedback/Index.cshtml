@@ -1,0 +1,30 @@
+@model NoteHub.Web.ViewModels.PublicFeedbackViewModel
+@{
+    Layout = "_Layout";
+}
+<main class="catalog-shell">
+    <section class="submission-form feedback-form">
+        <p class="eyebrow">Help improve NoteHub</p>
+        <h1>Share your feedback</h1>
+        <p>Tell us what you like, what can be improved, or which feature would help your studies. Add your email if you would like the admin to reply.</p>
+        <form method="post" action="/feedback">
+            @Html.AntiForgeryToken()
+            <div asp-validation-summary="All" class="validation-summary"></div>
+            <label asp-for="Category">Feedback type</label>
+            <select asp-for="Category">
+                <option>Like</option>
+                <option>Suggestion</option>
+                <option>Improvement</option>
+                <option>Feature request</option>
+            </select>
+            <label asp-for="Message">Your feedback</label>
+            <textarea asp-for="Message" rows="6" maxlength="3000"></textarea>
+            <span asp-validation-for="Message" class="field-validation-error"></span>
+            <label asp-for="Email">Email address</label>
+            <input asp-for="Email" type="email" autocomplete="email" />
+            <span asp-validation-for="Email" class="field-validation-error"></span>
+            <p class="muted">Your feedback and email are visible only to NoteHub administrators. An administrator may reply to your email.</p>
+            <button type="submit">Send feedback</button>
+        </form>
+    </section>
+</main>

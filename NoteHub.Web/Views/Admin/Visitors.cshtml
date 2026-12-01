@@ -1,0 +1,43 @@
+@{
+    Layout = "_AdminLayout";
+    var visits = (IReadOnlyList<NoteHub.Core.Entities.VisitorVisit>)ViewBag.Visits;
+    var page = (int)ViewBag.Page;
+    var totalPages = (int)ViewBag.TotalPages;
+}
+<section class="admin-stat-grid">
+    <article><span>Unique visitors</span><strong>@ViewBag.UniqueVisitors</strong></article>
+    <article><span>Recorded page visits</span><strong>@ViewBag.TotalVisits</strong></article>
+</section>
+<section class="admin-panel">
+    <div class="admin-panel-heading">
+        <h2>Recent visitor activity</h2>
+        <span class="muted">Anonymous visitor IDs are hashed; IP addresses are not collected.</span>
+    </div>
+    @if (visits.Count == 0)
+    {
+        <p class="empty-state">No visits recorded yet. Public page visits will appear here.</p>
+    }
+    else
+    {
+        <div class="visitor-table">
+            <div class="visitor-table-heading"><strong>Visitor reference</strong><strong>Page</strong><strong>Visited (UTC)</strong></div>
+            @foreach (var visit in visits)
+            {
+                <div>
+                    <code>@visit.VisitorIdHash[..12]</code>
+                    <span>@visit.Path</span>
+                    <time>@visit.VisitedAtUtc.ToString("yyyy-MM-dd HH:mm:ss")</time>
+                </div>
+            }
+        </div>
+    }
+    @if (totalPages > 1)
+    {
+        <nav class="pagination" aria-label="Visitor record pages">
+            @for (var pageNumber = 1; pageNumber <= totalPages; pageNumber++)
+            {
+                <a class="@(pageNumber == page ? "active" : null)" href="/Admin/Visitors?page=@pageNumber">@pageNumber</a>
+            }
+        </nav>
+    }
+</section>

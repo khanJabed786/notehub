@@ -1,0 +1,99 @@
+﻿@{
+    var currentPath = Context.Request.Path.Value ?? "";
+    var isExplorePage = currentPath.Equals("/notes", StringComparison.OrdinalIgnoreCase) ||
+        currentPath.StartsWith("/notes/", StringComparison.OrdinalIgnoreCase);
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] - NoteHub</title>
+    <script type="importmap"></script>
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/NoteHub.Web.styles.css" asp-append-version="true" />
+</head>
+<body>
+    <header class="site-header">
+        <nav class="nav-shell" aria-label="Primary navigation">
+            <a class="brand admin-entry-trigger" asp-controller="Home" asp-action="Index" aria-label="NoteHub home">
+                <img src="~/images/notehub-logo.png" alt="" />
+                <span class="brand-copy">
+                    <strong>Note<span>Hub</span></strong>
+                    <small>Learn Together. Share Knowledge.</small>
+                </span>
+            </a>
+            <button class="menu-button" type="button" aria-label="Toggle navigation" aria-controls="primary-navigation-links" aria-expanded="false">Menu</button>
+            <div class="nav-links" id="primary-navigation-links">
+                <a class="@(currentPath == "/" ? "active" : null)" asp-controller="Home" asp-action="Index">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z" /></svg>
+                    <span>Home</span>
+                </a>
+                <a class="@(isExplorePage ? "active" : null)" href="/notes">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 8 4-8 4-8-4 8-4Z" /><path d="m4 11 8 4 8-4M4 15l8 4 8-4" /></svg>
+                    <span>Explore Notes</span>
+                </a>
+                <a class="@(currentPath.StartsWith("/branches", StringComparison.OrdinalIgnoreCase) ? "active" : null)" href="/branches">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="2" /><circle cx="6" cy="18" r="2" /><circle cx="18" cy="18" r="2" /><path d="M12 7v4m0 0-6 5m6-5 6 5" /></svg>
+                    <span>Branches</span>
+                </a>
+                <a class="@(currentPath.StartsWith("/semesters", StringComparison.OrdinalIgnoreCase) ? "active" : null)" href="/semesters">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="16" rx="2" /><path d="M8 3v4m8-4v4M4 10h16m-11 4h2m3 0h2m-7 3h2" /></svg>
+                    <span>Semesters</span>
+                </a>
+                <a class="@(currentPath.StartsWith("/subjects", StringComparison.OrdinalIgnoreCase) ? "active" : null)" href="/subjects">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.5A3.5 3.5 0 0 1 6.5 2H12v19H6.5A3.5 3.5 0 0 0 3 24zM21 5.5A3.5 3.5 0 0 0 17.5 2H12v19h5.5A3.5 3.5 0 0 1 21 24z" transform="translate(0 -1)" /></svg>
+                    <span>Subjects</span>
+                </a>
+                <a class="@(currentPath.StartsWith("/packages", StringComparison.OrdinalIgnoreCase) ? "active" : null)" href="/packages">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5Z" /><path d="M3 8v10l9 5 9-5V8m-9 5v10" /></svg>
+                    <span>Packages</span>
+                </a>
+                <a class="@(currentPath.StartsWith("/submit", StringComparison.OrdinalIgnoreCase) ? "active" : null)" href="/submit">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5" /><path d="M5 14v6h14v-6" /></svg>
+                    <span>Submit Notes</span>
+                </a>
+                <a class="@(currentPath.StartsWith("/feedback", StringComparison.OrdinalIgnoreCase) ? "active" : null)" href="/feedback">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H7l-4 3v-6.5a7.5 7.5 0 1 1 17-4Z" /><path d="M8 11h8m-8 4h5" /></svg>
+                    <span>Feedback</span>
+                </a>
+            </div>
+            <div class="nav-profile-container">
+                <button class="nav-profile" type="button" aria-label="Open visitor menu" aria-controls="visitor-profile-menu" aria-expanded="false">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></svg>
+                </button>
+                <div class="profile-menu" id="visitor-profile-menu" hidden>
+                    <p class="profile-menu-heading">Browsing as a guest</p>
+                    <a href="/notes">Browse notes</a>
+                    <a href="/submit">Submit notes</a>
+                    <a href="/feedback">Share feedback</a>
+                </div>
+            </div>
+        </nav>
+    </header>
+    @RenderBody()
+
+    <footer class="site-footer">
+        <div class="footer-shell">
+            @await Component.InvokeAsync("Advertisement", new { placement = "Footer" })
+            <strong>NoteHub</strong>
+            <p>Learn Together. Share Knowledge.</p>
+            <nav class="footer-policy-links" aria-label="Policies">
+                <a href="/contact">Contact</a>
+                <a asp-controller="Home" asp-action="Privacy">Privacy Policy</a>
+                <a href="/terms">Terms</a>
+                <a href="/copyright-policy">Copyright Policy</a>
+                <a href="/refund-policy">Refund Policy</a>
+            </nav>
+        </div>
+    </footer>
+    <script src="~/lib/jquery/dist/jquery.min.js"></script>
+    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="~/js/site.js" asp-append-version="true"></script>
+    <script src="~/js/navigation.js" asp-append-version="true"></script>
+    <script src="~/js/admin-entry.js" asp-append-version="true"></script>
+    <script src="~/js/ads.js" asp-append-version="true"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

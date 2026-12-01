@@ -1,0 +1,55 @@
+@model NoteHub.Web.ViewModels.AdminNoteEditViewModel
+@{
+    Layout = "_AdminLayout";
+}
+<section class="admin-panel password-panel">
+    <h2>Edit note</h2>
+    <form method="post" action="/Admin/Notes/@ViewBag.NoteId/Edit" enctype="multipart/form-data">
+        @Html.AntiForgeryToken()
+        <div asp-validation-summary="All" class="validation-summary"></div>
+        <label asp-for="Title">Title</label>
+        <input asp-for="Title" />
+        <label asp-for="Description">Description</label>
+        <textarea asp-for="Description"></textarea>
+        <label asp-for="BranchId">Branch</label>
+        <select asp-for="BranchId">
+            @foreach (var branch in Model.Branches)
+            {
+                <option value="@branch.Id" selected="@(Model.BranchId == branch.Id)">@branch.Name</option>
+            }
+        </select>
+        <label asp-for="SemesterId">Semester</label>
+        <select asp-for="SemesterId">
+            @foreach (var semester in Model.Semesters)
+            {
+                <option value="@semester.Id" data-branch="@semester.BranchId" selected="@(Model.SemesterId == semester.Id)">@semester.Branch.Name · @semester.Name</option>
+            }
+        </select>
+        <label asp-for="SubjectName">Subject</label>
+        <input asp-for="SubjectName" maxlength="150" />
+        <label asp-for="DownloadPrice">Download price (INR)</label>
+        <input asp-for="DownloadPrice" type="number" min="0" max="100000" step="0.01" />
+        <label><input asp-for="IsDownloadable" /> Allow downloads</label>
+        <label><input asp-for="IsVerified" /> Verified</label>
+        <label><input asp-for="IsPublished" /> Published</label>
+        <h3>Optional UPI payment details for this note</h3>
+        <p class="muted">These details are shown only when a buyer selects UPI. Leave UPI ID blank to use the site-wide ID from Payments. A note-specific QR image replaces the site-wide QR for this note.</p>
+        <label asp-for="UpiId">UPI ID override (optional)</label>
+        <input asp-for="UpiId" maxlength="100" placeholder="name@bank" />
+        <label asp-for="UpiQrImage">UPI QR scanner image (optional)</label>
+        <input asp-for="UpiQrImage" type="file" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" />
+        @if (!string.IsNullOrWhiteSpace(Model.CurrentUpiQrImagePath))
+        {
+            <p>Current note QR:</p>
+            <img class="payment-qr-preview" src="@Model.CurrentUpiQrImagePath" alt="Current QR code for this note" />
+            <label><input asp-for="RemoveUpiQrImage" /> Remove note-specific QR and use the site-wide QR</label>
+        }
+        <label asp-for="Pdf">Replace PDF (optional)</label>
+        <input asp-for="Pdf" type="file" accept=".pdf,application/pdf" />
+        <p class="muted">Leave the PDF blank to keep the current file. A published note must also be verified. Set or change optional UPI details here before publishing.</p>
+        <button type="submit">Save note</button>
+    </form>
+</section>
+@section Scripts {
+    <script src="~/js/taxonomy-select.js" asp-append-version="true"></script>
+}

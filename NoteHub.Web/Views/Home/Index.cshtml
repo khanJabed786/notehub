@@ -1,0 +1,184 @@
+﻿@{
+    ViewData["Title"] = "Engineering Notes";
+    var branches = (IReadOnlyList<NoteHub.Core.Entities.Branch>)ViewBag.Branches;
+    var notes = (IReadOnlyList<NoteHub.Core.Entities.Note>)ViewBag.Notes;
+    var databaseAvailable = (bool)ViewBag.DatabaseAvailable;
+}
+
+<main class="home-page">
+    <section class="home-hero">
+        <div class="home-hero-shape home-hero-shape-one"></div>
+        <div class="home-hero-shape home-hero-shape-two"></div>
+        <div class="home-hero-inner">
+            <div class="home-hero-copy">
+                <p class="home-hero-kicker">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5Z" /><path d="M3 12l9 5 9-5M3 16l9 5 9-5" /></svg>
+                    Engineering knowledge, made accessible
+                </p>
+                <h1>Learn Together.<br><span>Share Knowledge.</span></h1>
+                <p class="home-hero-description">Explore approved engineering notes, PYQs, lab manuals<br class="home-wide-break"> and study material — read online for free.</p>
+                <form class="home-search" action="/notes" method="get" role="search">
+                    <label class="visually-hidden" for="search">Search notes</label>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8" /><path d="m16 16 5 5" /></svg>
+                    <input id="search" name="q" type="search" placeholder="Search notes, subjects or branches...">
+                    <button type="submit">Search</button>
+                </form>
+                <div class="home-trust-row" aria-label="NoteHub benefits">
+                    <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6" /></svg>Verified Notes</span>
+                    <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6" /></svg>Easy to Access</span>
+                    <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6" /></svg>All Semesters</span>
+                    <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6" /></svg>Free Online Reading</span>
+                </div>
+            </div>
+            <div class="home-hero-art" role="img" aria-label="NoteHub laptop, study books, and graduation cap">
+                <svg viewBox="0 0 650 400" aria-hidden="true">
+                    <defs>
+                        <linearGradient id="home-art-screen" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#fff" /><stop offset="1" stop-color="#e8f2ff" /></linearGradient>
+                        <linearGradient id="home-art-blue-book" x1="0" x2="1"><stop stop-color="#4f98ff" /><stop offset="1" stop-color="#0758d9" /></linearGradient>
+                        <linearGradient id="home-art-orange-book" x1="0" x2="1"><stop stop-color="#ffc74e" /><stop offset="1" stop-color="#ff8d16" /></linearGradient>
+                        <linearGradient id="home-art-laptop" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#fff" /><stop offset="1" stop-color="#b9d6ff" /></linearGradient>
+                        <linearGradient id="home-art-cap" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#5265ef" /><stop offset="1" stop-color="#152f8c" /></linearGradient>
+                        <filter id="home-art-shadow" x="-30%" y="-30%" width="160%" height="180%"><feDropShadow dx="0" dy="13" stdDeviation="10" flood-color="#102a66" flood-opacity=".23" /></filter>
+                    </defs>
+                    <ellipse cx="327" cy="339" rx="270" ry="31" fill="#063c9a" opacity=".25" />
+                    <path d="M47 281c-2-75 50-131 125-137 39-77 122-104 196-56 58-54 151-35 177 31 69 2 108 56 94 119-13 57-74 90-147 90H120c-45 0-72-15-73-47Z" fill="#2c8cf7" opacity=".52" />
+                    <path d="M104 256c19-48 59-77 108-75 30-58 94-79 148-47 41-39 108-34 138 8 56 1 91 39 82 82-8 39-48 60-101 60H173c-45 0-74-7-69-28Z" fill="#56a8ff" opacity=".48" />
+                    <g filter="url(#home-art-shadow)">
+                        <path d="M364 248h210l32 24v24H354v-23z" fill="#ef8314" />
+                        <path d="M366 239h203l37 23H354z" fill="url(#home-art-orange-book)" />
+                        <path d="M364 291h235v21H364z" fill="#fff" />
+                        <path d="M364 306h235v8H364z" fill="#dbe9ff" />
+                        <path d="M375 196h190l33 22v23H365v-24z" fill="url(#home-art-blue-book)" />
+                        <path d="M378 188h184l36 23H365z" fill="#76b1ff" />
+                        <path d="M380 215h181v17H380z" fill="#fff" />
+                        <path d="M380 228h181v7H380z" fill="#dbe9ff" />
+                    </g>
+                    <g filter="url(#home-art-shadow)">
+                        <path d="M165 137h228a18 18 0 0 1 18 18v148H147V155a18 18 0 0 1 18-18Z" fill="#dceaff" stroke="#fff" stroke-width="8" />
+                        <path d="M168 151h222a10 10 0 0 1 10 10v129H158V161a10 10 0 0 1 10-10Z" fill="url(#home-art-screen)" />
+                        <circle cx="279" cy="144" r="3" fill="#6192d5" />
+                        <image href="/images/notehub-logo.png" x="222" y="185" width="116" height="90" preserveAspectRatio="xMidYMid meet" />
+                        <path d="M132 305h293l42 24H95z" fill="url(#home-art-laptop)" stroke="#fff" stroke-width="6" stroke-linejoin="round" />
+                        <path d="M236 310h87l-8 9h-72z" fill="#85b5f9" opacity=".8" />
+                    </g>
+                    <g filter="url(#home-art-shadow)">
+                        <path d="m443 99 108-48 111 47-111 49z" transform="translate(-34 0)" fill="#112c82" />
+                        <path d="m444 99 74-33 78 32-78 35z" fill="url(#home-art-cap)" />
+                        <path d="M516 101h10v78c0 16-22 16-22 0v-48" fill="none" stroke="#ffbb08" stroke-linecap="round" stroke-width="9" />
+                        <path d="M475 79c23 14 49 19 80 14" fill="none" stroke="#ffbb08" stroke-linecap="round" stroke-width="10" />
+                        <path d="m503 159 18 25h-36z" fill="#ffbb08" />
+                    </g>
+                    <g filter="url(#home-art-shadow)">
+                        <path d="M98 294c-16-34-13-61 4-82 24 19 29 45 12 74m-16-34c-22-15-31-35-25-58 28 9 41 29 36 57m16 41c-3-34 9-58 32-69 11 27 4 52-22 74" fill="none" stroke="#45d07b" stroke-linecap="round" stroke-linejoin="round" stroke-width="13" />
+                        <path d="M76 286h75l-9 45H85z" fill="#fff" />
+                        <path d="M82 325h64l-7 12H89z" fill="#b9d6ff" />
+                    </g>
+                    <g>
+                        <circle cx="583" cy="109" r="37" fill="#ffdd4d" opacity=".2" />
+                        <path d="M583 80v-16m22 25 12-12m-5 34h17m-24 23 12 12m-34-4v17m-23-25-12 12m5-35h-17m24-22-12-12" stroke="#ffdf24" stroke-linecap="round" stroke-width="6" />
+                        <path d="M583 94a15 15 0 0 0-9 27c4 3 5 7 5 11h9c0-4 1-8 5-11a15 15 0 0 0-10-27Z" fill="#ffe65b" stroke="#fff4a8" stroke-width="3" />
+                        <path d="M579 137h9m-8 6h7" stroke="#fff4a8" stroke-linecap="round" stroke-width="3" />
+                    </g>
+                </svg>
+            </div>
+        </div>
+    </section>
+
+    @await Component.InvokeAsync("Advertisement", new { placement = "Homepage banner" })
+
+    <div class="home-content">
+        @if (!databaseAvailable)
+        {
+            <div class="alert warning" role="status">Database unavailable. Configure PostgreSQL and run migrations to load live content.</div>
+        }
+
+        <nav class="home-shortcuts" aria-label="Explore NoteHub">
+            <a class="home-shortcut home-shortcut-blue" href="/notes">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5Z" /><path d="M3 12l9 5 9-5M3 16l9 5 9-5" /></svg>
+                <span><strong>Explore Notes</strong><small>Browse subject-wise notes</small></span>
+            </a>
+            <a class="home-shortcut home-shortcut-purple" href="/branches">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="2" /><circle cx="6" cy="18" r="2" /><circle cx="18" cy="18" r="2" /><path d="M12 7v4m0 0-6 5m6-5 6 5" /></svg>
+                <span><strong>Branches</strong><small>CSE, IT, AIML and more</small></span>
+            </a>
+            <a class="home-shortcut home-shortcut-green" href="/semesters">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M8 2v4m8-4v4M3 9h18m-13 4h2m4 0h2m-8 4h2" /></svg>
+                <span><strong>Semesters</strong><small>Semester 1 to 8</small></span>
+            </a>
+            <a class="home-shortcut home-shortcut-orange" href="/subjects">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.5A3.5 3.5 0 0 1 6.5 2H12v19H6.5A3.5 3.5 0 0 0 3 24zM21 5.5A3.5 3.5 0 0 0 17.5 2H12v19h5.5A3.5 3.5 0 0 1 21 24z" transform="translate(0 -1)" /></svg>
+                <span><strong>Subjects</strong><small>All engineering subjects</small></span>
+            </a>
+            <a class="home-shortcut home-shortcut-pink" href="/packages">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5Z" /><path d="M3 8v10l9 5 9-5V8m-9 5v10" /></svg>
+                <span><strong>Packages</strong><small>Curated note bundles</small></span>
+            </a>
+        </nav>
+
+        <section class="home-stats" aria-label="NoteHub library statistics">
+            <div class="home-stat">
+                <span class="home-stat-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3.5h10l4 4V21H5z" /><path d="M14 3v5h5M8 13h8m-8 4h8" /></svg></span>
+                <span><strong>@ViewBag.PublishedNoteCount</strong><small>Study Notes</small></span>
+            </div>
+            <div class="home-stat">
+                <span class="home-stat-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.5A3.5 3.5 0 0 1 6.5 2H12v19H6.5A3.5 3.5 0 0 0 3 24zM21 5.5A3.5 3.5 0 0 0 17.5 2H12v19h5.5A3.5 3.5 0 0 1 21 24z" transform="translate(0 -1)" /></svg></span>
+                <span><strong>@ViewBag.SubjectCount</strong><small>Subjects</small></span>
+            </div>
+            <div class="home-stat">
+                <span class="home-stat-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="4" /><path d="M2 21a7 7 0 0 1 14 0m3-17a4 4 0 0 1 0 8m-1 3a6 6 0 0 1 4 6" /></svg></span>
+                <span><strong>@ViewBag.VisitorCount</strong><small>Visitors</small></span>
+            </div>
+            <div class="home-stat">
+                <span class="home-stat-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4" /></svg></span>
+                <span><strong>@ViewBag.DownloadCount</strong><small>Downloads</small></span>
+            </div>
+        </section>
+
+        @if (branches.Count > 0)
+        {
+            <section class="home-latest">
+                <div class="section-heading">
+                    <div>
+                        <p class="eyebrow">Explore</p>
+                        <h2>Engineering branches</h2>
+                    </div>
+                    <a class="home-section-link" href="/branches">View all branches</a>
+                </div>
+                <div class="card-grid">
+                    @foreach (var branch in branches)
+                    {
+                        <article class="card">
+                            <h3>@branch.Name</h3>
+                            <p>@branch.ShortDescription</p>
+                            <a href="/branches/@branch.Slug">Explore branch</a>
+                        </article>
+                    }
+                </div>
+            </section>
+        }
+
+        @if (notes.Count > 0)
+        {
+            <section class="home-latest">
+                <div class="section-heading">
+                    <div>
+                        <p class="eyebrow">Latest</p>
+                        <h2>Recently uploaded notes</h2>
+                    </div>
+                    <a class="home-section-link" href="/notes">Explore all notes</a>
+                </div>
+                <div class="card-grid">
+                    @foreach (var note in notes)
+                    {
+                        <article class="card note-card">
+                            <p class="tag">@note.Branch.Name · Semester @note.Semester.Number</p>
+                            <h3>@note.Title</h3>
+                            <p>@note.Subject.Name</p>
+                            <a href="/notes/@note.Id">View details</a>
+                        </article>
+                    }
+                </div>
+            </section>
+        }
+    </div>
+</main>

@@ -1,0 +1,15 @@
+@{
+    Layout = "_Layout";
+}
+<main class="catalog-shell">
+    <section class="submission-form payment-pending" data-purchase-id="@ViewBag.PurchaseId">
+        <p class="eyebrow">Checking with Razorpay</p>
+        <h1>Confirming your payment</h1>
+        <p>@ViewBag.PaymentMessage</p>
+        <p id="payment-check-status" role="status" aria-live="polite">Checking payment status…</p>
+        <a class="secondary-action" href="/notes">Return to notes</a>
+    </section>
+</main>
+@section Scripts {
+    <script src="~/js/payment-status.js" asp-append-version="true"></script>
+}

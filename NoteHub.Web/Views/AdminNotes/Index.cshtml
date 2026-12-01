@@ -1,0 +1,92 @@
+@model IReadOnlyList<NoteHub.Core.Entities.Note>
+@{
+    Layout = "_AdminLayout";
+    var state = (string?)ViewBag.State;
+    var totalPages = (int)ViewBag.TotalPages;
+    var page = (int)ViewBag.Page;
+}
+<section class="admin-panel">
+    @if (TempData["StatusMessage"] is string status)
+    { <div class="admin-alert success">@status</div> }
+    @if (TempData["ErrorMessage"] is string error)
+    { <div class="admin-alert error">@error</div> }
+    <div class="admin-panel-heading">
+        <h2>Review notes before publication</h2>
+        <a class="admin-primary-link" href="/Admin/Upload">Upload a PDF</a>
+    </div>
+    <form class="admin-filter-form" method="get" action="/Admin/Notes">
+        <input name="q" value="@ViewBag.Query" placeholder="Search title" aria-label="Search title" />
+        <select name="state" aria-label="Verification state">
+            <option value="">All notes</option>
+            <option value="pending" selected="@(state == "pending")">Needs verification</option>
+            <option value="verified" selected="@(state == "verified")">Verified, unpublished</option>
+            <option value="published" selected="@(state == "published")">Published</option>
+        </select>
+        <button type="submit">Filter</button>
+    </form>
+
+    @if (Model.Count == 0)
+    {
+        <p class="empty-state">No notes match this filter.</p>
+    }
+    else
+    {
+        <div class="note-review-list">
+            @foreach (var note in Model)
+            {
+                <article class="note-review-item">
+                    <div class="note-review-details">
+                        <p class="tag">@note.Branch.Name · Semester @note.Semester.Number · @note.Subject.Name</p>
+                        <h3>@note.Title</h3>
+                        <p>@note.Description</p>
+                        <span class="note-review-status">
+                            @(note.IsPublished ? "Published" : note.IsVerified ? "Verified - unpublished" : "Needs verification")
+                        </span>
+                    </div>
+                    <div class="note-review-actions">
+                        <a href="/Admin/Notes/@note.Id/Preview" target="_blank" rel="noopener">Review PDF</a>
+                        <a href="/Admin/Notes/@note.Id/Edit">Edit note</a>
+                        <form method="post" action="/Admin/Notes/@note.Id/Delete" data-delete-confirm="Permanently delete this note? Notes with purchase history cannot be deleted.">
+                            @Html.AntiForgeryToken()
+                            <button type="submit" class="danger">Delete</button>
+                        </form>
+                        @if (!note.IsVerified)
+                        {
+                            <form method="post" action="/Admin/Notes/@note.Id/Verify">
+                                @Html.AntiForgeryToken()
+                                <button type="submit" name="publish" value="true">Verify &amp; publish</button>
+                                <button type="submit" name="publish" value="false" class="secondary-button">Verify only</button>
+                            </form>
+                        }
+                        else if (!note.IsPublished)
+                        {
+                            <form method="post" action="/Admin/Notes/@note.Id/Publish">
+                                @Html.AntiForgeryToken()
+                                <button type="submit">Publish</button>
+                            </form>
+                        }
+                        else
+                        {
+                            <form method="post" action="/Admin/Notes/@note.Id/Unpublish">
+                                @Html.AntiForgeryToken()
+                                <button type="submit" class="danger">Unpublish</button>
+                            </form>
+                        }
+                    </div>
+                </article>
+            }
+        </div>
+    }
+    @if (totalPages > 1)
+    {
+        <nav class="pagination" aria-label="Notes pages">
+            @for (var pageNumber = 1; pageNumber <= totalPages; pageNumber++)
+            {
+                <a class="@(pageNumber == page ? "active" : null)" href="/Admin/Notes?q=@Uri.EscapeDataString((string?)ViewBag.Query ?? "")&amp;state=@state&amp;page=@pageNumber">@pageNumber</a>
+            }
+        </nav>
+    }
+</section>
+@section Scripts {
+    <script src="~/js/admin-notes.js" asp-append-version="true"></script>
+}

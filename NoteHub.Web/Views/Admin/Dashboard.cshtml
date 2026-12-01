@@ -1,0 +1,43 @@
+@{
+    Layout = "_AdminLayout";
+}
+
+@if (TempData["StatusMessage"] is string status)
+{
+    <div class="admin-alert success">@status</div>
+}
+
+<div class="admin-stat-grid">
+    <article><span>Total Notes</span><strong>@ViewBag.TotalNotes</strong></article>
+    <article><span>Published Notes</span><strong>@ViewBag.PublishedNotes</strong></article>
+    <article><span>Pending Submissions</span><strong>@ViewBag.PendingSubmissions</strong></article>
+    <article><span>Rejected Submissions</span><strong>@ViewBag.RejectedSubmissions</strong></article>
+    <article><span>Total Purchases</span><strong>@ViewBag.TotalPurchases</strong></article>
+    <article><span>Total Revenue</span><strong>₹@(((decimal)ViewBag.TotalRevenue).ToString("0.00"))</strong></article>
+    <article><span>Unique Visitors</span><strong>@ViewBag.TotalVisitors</strong></article>
+    <article><span>Reading Sessions</span><strong>@ViewBag.ReadingSessions</strong></article>
+    <article><span>Downloads</span><strong>@ViewBag.Downloads</strong></article>
+</div>
+
+<section class="admin-panel">
+    <div class="admin-panel-heading">
+        <h2>Recent audit activity</h2>
+    </div>
+    @if (((IReadOnlyList<NoteHub.Core.Entities.AuditLog>)ViewBag.RecentAuditLogs).Count == 0)
+    {
+        <p class="empty-state">No audit activity yet.</p>
+    }
+    else
+    {
+        <div class="audit-table">
+            @foreach (var log in (IReadOnlyList<NoteHub.Core.Entities.AuditLog>)ViewBag.RecentAuditLogs)
+            {
+                <div>
+                    <strong>@log.Action</strong>
+                    <span>@log.Actor</span>
+                    <time>@log.CreatedAtUtc.ToLocalTime().ToString("dd MMM yyyy, HH:mm")</time>
+                </div>
+            }
+        </div>
+    }
+</section>

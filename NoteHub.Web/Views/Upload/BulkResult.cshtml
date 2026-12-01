@@ -1,0 +1,17 @@
+@model NoteHub.Core.Entities.UploadBatch
+@{
+    Layout = "_AdminLayout";
+}
+<section class="admin-panel">
+    <h2>Bulk upload result</h2>
+    <p>Total: @Model.TotalItems · Completed: @Model.CompletedItems · Failed: @Model.FailedItems</p>
+    <div class="submission-list">
+        @foreach (var item in Model.Items)
+        {
+            <article class="submission-row">
+                <div><strong>@item.FileName</strong><span>@item.Status</span></div>
+                @if (!string.IsNullOrEmpty(item.ErrorMessage)) { <small>@item.ErrorMessage</small> }
+            </article>
+        }
+    </div>
+</section>

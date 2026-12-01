@@ -1,0 +1,17 @@
+@{
+    Layout = "_Layout";
+}
+<main class="catalog-shell">
+    <section class="submission-form">
+        <h1>Check submission status</h1>
+        <form method="post" action="/Submit/Status">
+            @Html.AntiForgeryToken()
+            <div asp-validation-summary="ModelOnly" class="validation-summary"></div>
+            <label for="reference">Reference number</label>
+            <input id="reference" name="reference" required />
+            <label for="token">Status token</label>
+            <input id="token" name="token" type="password" required />
+            <button type="submit">Check status</button>
+        </form>
+    </section>
+</main>

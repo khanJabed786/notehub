@@ -1,0 +1,13 @@
+@{
+    Layout = "_Layout";
+}
+<main class="catalog-shell">
+    <section class="submission-form">
+        <p class="eyebrow">Submission received</p>
+        <h1>@ViewBag.ReferenceNumber</h1>
+        <p>Your document is private and awaiting administrator review.</p>
+        <p>Save this status token securely:</p>
+        <code class="status-token">@ViewBag.StatusToken</code>
+        <p><a href="/Submit/Status">Check submission status</a></p>
+    </section>
+</main>

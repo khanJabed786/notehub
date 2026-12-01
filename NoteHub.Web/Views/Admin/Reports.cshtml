@@ -1,0 +1,12 @@
+@{
+    Layout = "_AdminLayout";
+}
+<section class="admin-stat-grid">
+    <article><span>Total Visitors</span><strong>@ViewBag.TotalVisitors</strong></article>
+    <article><span>Reading Sessions</span><strong>@ViewBag.ReadingSessions</strong></article>
+    <article><span>Downloads</span><strong>@ViewBag.Downloads</strong></article>
+    <article><span>Paid Purchases</span><strong>@ViewBag.PaidPurchases</strong></article>
+    <article><span>Total Revenue</span><strong>₹@(((decimal)ViewBag.Revenue).ToString("0.00"))</strong></article>
+    <article><span>Individual Revenue</span><strong>₹@(((decimal)ViewBag.IndividualRevenue).ToString("0.00"))</strong></article>
+    <article><span>Package Revenue</span><strong>₹@(((decimal)ViewBag.PackageRevenue).ToString("0.00"))</strong></article>
+</section>

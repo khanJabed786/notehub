@@ -1,0 +1,29 @@
+@model IReadOnlyList<NoteHub.Core.Entities.Package>
+@{
+    Layout = "_Layout";
+}
+<main class="catalog-shell">
+    <header class="catalog-header">
+        <p class="eyebrow">Save with bundles</p>
+        <h1>Semester packages</h1>
+    </header>
+    @if (Model.Count == 0)
+    {
+        <p class="empty-state">No active packages yet.</p>
+    }
+    else
+    {
+        <div class="catalog-grid">
+            @foreach (var package in Model)
+            {
+                <article class="card">
+                    <p class="tag">@package.Branch.Name · Semester @package.Semester.Number</p>
+                    <h3>@package.Title</h3>
+                    <p>@package.Description</p>
+                    <p><del>₹@package.OriginalPrice.ToString("0.00")</del> <strong>₹@package.DiscountedPrice.ToString("0.00")</strong></p>
+                    <a href="/packages/@package.Id">View package</a>
+                </article>
+            }
+        </div>
+    }
+</main>

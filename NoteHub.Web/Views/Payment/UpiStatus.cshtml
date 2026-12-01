@@ -1,0 +1,13 @@
+@model NoteHub.Core.Entities.Purchase
+@{
+    Layout = "_Layout";
+}
+<main class="catalog-shell">
+    <section class="submission-form">
+        <p class="eyebrow">UPI payment submitted</p>
+        <h1>@Model.Note?.Title</h1>
+        <p>Your payment reference <strong>@Model.PaymentReference</strong> is awaiting admin verification.</p>
+        <p>Keep this page address so you can check again. It will open your download when the payment is approved.</p>
+        <a class="primary-action" href="/payment/upi-status/@Model.Id">Check payment status</a>
+    </section>
+</main>

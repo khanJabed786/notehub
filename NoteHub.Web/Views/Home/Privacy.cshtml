@@ -1,0 +1,132 @@
+@{
+    Layout = "_Layout";
+    ViewData["Title"] = "Privacy Policy";
+}
+
+<main class="legal-page">
+    <header class="legal-hero">
+        <p class="eyebrow">Your privacy matters</p>
+        <h1>Privacy Policy</h1>
+        <p class="legal-lead">This page explains, in everyday English, what NoteHub collects, why we use it, and what choices you have.</p>
+        <p class="legal-updated">Last updated: 1 December 2026</p>
+    </header>
+
+    <div class="legal-layout">
+        <nav class="legal-toc" aria-label="Privacy policy sections">
+            <strong>On this page</strong>
+            <a href="#our-purpose">Why NoteHub exists</a>
+            <a href="#information-we-use">Information we use</a>
+            <a href="#cookies">Cookies and visits</a>
+            <a href="#submissions">Notes you submit</a>
+            <a href="#feedback">Feedback and replies</a>
+            <a href="#payments">Payments</a>
+            <a href="#ads">Advertising</a>
+            <a href="#sharing">When information is shared</a>
+            <a href="#retention">How long it is kept</a>
+            <a href="#your-choices">Your choices</a>
+            <a href="#security">Keeping information safe</a>
+            <a href="#children">Children and young visitors</a>
+            <a href="#changes-contact">Changes and contact</a>
+        </nav>
+
+        <article class="legal-article">
+            <section id="our-purpose">
+                <h2>1. Why NoteHub exists</h2>
+                <p>NoteHub is made to help engineering students find useful study material without having to search through many different places. Our aim is to make notes easier to discover, read, and share across branches, subjects, and semesters.</p>
+                <p>Reading published notes online is free. Students and other contributors can also send material for review. We want learning to be easier to reach, while treating contributors fairly and respecting the rights of the people who created each document.</p>
+                <p>NoteHub is a study aid. We cannot promise that a note is complete, error-free, or enough to pass an exam. Please compare important information with your class material and official sources.</p>
+            </section>
+
+            <section id="information-we-use">
+                <h2>2. Information we use</h2>
+                <p>We use only information connected to running the site and its features. Depending on what you do, this can include:</p>
+                <ul>
+                    <li><strong>Basic visit details:</strong> the page path and time of a successful visit, linked to a random visitor ID. We save a one-way hash of that ID for counting visits, rather than the original cookie value.</li>
+                    <li><strong>Reading and download details:</strong> the note being read or downloaded, the time, and a one-way hash of an anonymous session ID. Download records also contain a one-way hash of the network IP address for basic download and service records. These hashes are not the original values, but can still help link activity over time.</li>
+                    <li><strong>Note submission details:</strong> the name and email address you choose to provide, note title, branch, semester, subject, description, original file name, the PDF, and review status. Your name and email are optional on the form.</li>
+                    <li><strong>Feedback details:</strong> the feedback category, message, email address, and submission time. Administrators can use the email address to reply.</li>
+                    <li><strong>Payment records:</strong> an order or payment reference, amount, currency, related note or package, and payment status. The payment provider handles the checkout details described below.</li>
+                    <li><strong>Administrator account details:</strong> administrators have sign-in details used to protect the management area. Public note reading does not require an account.</li>
+                </ul>
+                <p>Please do not put private, sensitive, or unrelated personal information inside a note, its title, or its description.</p>
+            </section>
+
+            <section id="cookies">
+                <h2>3. Cookies and visit counting</h2>
+                <p>NoteHub uses a small first-party cookie with a random value to recognise a browser for visitor counting. The cookie is marked HttpOnly, which means ordinary page scripts cannot read its value. It is set to last for up to 180 days and is used with a one-way hash in the visit record.</p>
+                <p>A separate random cookie may be used to connect reading or download records to the same anonymous browser. That value is also hashed before it is stored with those records. These cookies do not tell us your name by themselves.</p>
+                <p>You can clear or block cookies in your browser settings. If you do, the site should still let you browse public pages, but visit counts may be less accurate and some reading, download, or payment flows may not work as expected.</p>
+            </section>
+
+            <section id="submissions">
+                <h2>4. Notes you submit</h2>
+                <p>When you send us a PDF, we store the file and the information on the submission form so an administrator can review it, check its subject details, and decide whether it can be published. A submission is not public just because it has been sent.</p>
+                <p>If you give us your name or email, the administrator can use it to identify or contact you about the submission. We do not currently promise an email reply or provide an automated submission-deletion feature.</p>
+                <p>Submit only work you created or have permission to share. Do not upload another person's private information or material you are not allowed to publish. See our <a href="/copyright-policy">Copyright Policy</a> and <a href="/terms">Terms and Conditions</a>.</p>
+            </section>
+
+            <section id="feedback">
+                <h2>Feedback and replies</h2>
+                <p>If you send feedback, we store the category, your message, the email address you provide, and when it was sent. NoteHub administrators can read it in the private admin area and may reply using the email address you supplied.</p>
+                <p>The reply link opens the administrator's email app. NoteHub does not send an automatic reply from its server, and a reply depends on the administrator's email app and account being set up.</p>
+            </section>
+
+            <section id="payments">
+                <h2>5. Payments</h2>
+                <p>Some downloads or packages may be paid. For Razorpay checkout, NoteHub sends the order details needed for payment to Razorpay, our configured payment service. Razorpay handles payment processing under its own privacy terms. An administrator-configured NoteHub platform fee may be added to Razorpay payments for individual note downloads; the checkout shows the total before you pay.</p>
+                <p>If you choose direct UPI, NoteHub shows the configured UPI ID or QR code and asks for the transaction reference after you pay. The reference and order stay pending until an administrator checks the payment and approves it. Direct UPI uses the note's base price without the Razorpay platform fee.</p>
+                <p>NoteHub does not ask for or store your full card number, card security code, UPI PIN, or online-banking password. We do store basic order records such as the amount, currency, order reference, payment reference, and whether the payment succeeded, so we can confirm access and keep transaction records.</p>
+                <p>Never share a one-time password, UPI PIN, card security code, or banking password with NoteHub staff. For a payment question, use the contact details provided by the site owner when available. Refund information is on our <a href="/refund-policy">Refund Policy</a>.</p>
+            </section>
+
+            <section id="ads">
+                <h2>6. Advertising</h2>
+                <p>AdSense ads are not automatic or guaranteed. They appear only if the site owner enables an ad placement with valid Google AdSense details and Google serves an ad there. If ads are enabled, Google and its partners may use cookies or similar tools under their own privacy policies and settings.</p>
+                <p>You can learn about Google's advertising and privacy controls in your Google account and Google's own privacy information. NoteHub does not control Google's data practices.</p>
+            </section>
+
+            <section id="sharing">
+                <h2>7. When information is shared</h2>
+                <p>We do not sell visitor or contributor information as a product. Information may be available to the NoteHub administrators who manage the service, and may be sent to a service provider when needed to provide a feature—for example, Razorpay for checkout or Google if advertising is enabled.</p>
+                <p>Information may also need to be provided when required by law or a valid legal request, or when necessary to protect the site, its users, or the rights of a contributor. We do not publish your submission email or anonymous visitor ID as part of a public note.</p>
+            </section>
+
+            <section id="retention">
+                <h2>8. How long information is kept</h2>
+                <p>Visit, reading, and download records are kept in the site's database for service statistics and records. Submission files and submission details are kept so they can be reviewed and managed. Payment records are kept for access and transaction history.</p>
+                <p>The current application does not set a fixed automatic deletion schedule for these records. This means they may remain until an administrator removes them or a retention process is added. Please do not send information that you would not want kept for this purpose.</p>
+            </section>
+
+            <section id="your-choices">
+                <h2>9. Your choices</h2>
+                <ul>
+                    <li>You can read public notes without making a public user account.</li>
+                    <li>You can choose whether to provide your name and email on the note submission form.</li>
+                    <li>You can clear or block cookies in your browser, while understanding that some features may be affected.</li>
+                    <li>You can choose not to submit a note or start a paid checkout.</li>
+                    <li>If you want to ask about a submission or request a correction, contact the site owner using the official contact information once it is published.</li>
+                </ul>
+            </section>
+
+            <section id="security">
+                <h2>10. Keeping information safe</h2>
+                <p>NoteHub uses measures such as administrator sign-in controls and one-way hashes for visitor and download identifiers. No website or storage system can be promised to be completely secure. Use a unique password for any account and do not send passwords or payment secrets to us.</p>
+                <p>Published PDFs are displayed in NoteHub's built-in reader with a session watermark and basic copy, print, and screen-capture deterrents. These measures cannot prevent every screenshot, camera photo, browser tool, or other way of copying what is visible on a screen.</p>
+                <p>If you think someone has accessed your account or private submission without permission, contact NoteHub at <a href="mailto:notehub365@gmail.com">notehub365@gmail.com</a>.</p>
+            </section>
+
+            <section id="children">
+                <h2>11. Children and young visitors</h2>
+                <p>NoteHub is designed for students and general learning. It is not designed to ask children for personal details. If a parent or guardian believes a child has sent personal information that should not be here, contact NoteHub at <a href="mailto:notehub365@gmail.com">notehub365@gmail.com</a>.</p>
+            </section>
+
+            <section id="changes-contact">
+                <h2>12. Changes and contact</h2>
+                <p>We may update this policy when the site or its features change. The date at the top shows when this page was last updated. Please check this page again from time to time.</p>
+                <p>You can contact NoteHub at <a href="mailto:notehub365@gmail.com">notehub365@gmail.com</a>. The Contact page explains what details to include and what not to send. Email addresses entered in the feedback form are not verified automatically.</p>
+            </section>
+
+            <p class="legal-note">This page describes the current NoteHub application in plain language. It is general information, not legal advice. The site owner should review it for the laws and services that apply before launching publicly.</p>
+        </article>
+    </div>
+</main>

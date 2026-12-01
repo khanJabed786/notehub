@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] - NoteHub Admin</title>
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+</head>
+@{
+    var currentPath = Context.Request.Path.Value ?? "";
+}
+<body class="admin-body">
+    <aside class="admin-sidebar">
+        <a class="admin-brand" href="/Admin"><img src="~/images/notehub-logo.png" alt="NoteHub Admin" /></a>
+        <nav aria-label="Admin navigation">
+            <a class="@(currentPath.Equals("/Admin", StringComparison.OrdinalIgnoreCase) || currentPath.Equals("/Admin/Dashboard", StringComparison.OrdinalIgnoreCase) ? "active" : null)" href="/Admin">Dashboard</a>
+            <a class="@(currentPath.StartsWith("/Admin/Notes", StringComparison.OrdinalIgnoreCase) ? "active" : null)" href="/Admin/Notes">Notes Management</a>
+            <a class="@(currentPath.StartsWith("/Admin/Notes", StringComparison.OrdinalIgnoreCase) && Context.Request.Query["state"] == "pending" ? "active" : null)" href="/Admin/Notes?state=pending">Verify Notes</a>
+            <a class="@(currentPath.Equals("/Admin/Upload", StringComparison.OrdinalIgnoreCase) ? "active" : null)" href="/Admin/Upload">Single Upload</a>
+            <a class="@(currentPath.Equals("/Admin/BulkUpload", StringComparison.OrdinalIgnoreCase) ? "active" : null)" href="/Admin/BulkUpload">Bulk Upload</a>
+            <a class="@(currentPath.StartsWith("/Admin/Submissions", StringComparison.OrdinalIgnoreCase) ? "active" : null)" href="/Admin/Submissions">Public Submissions</a>
+            <a class="@(currentPath.StartsWith("/Admin/Branches", StringComparison.OrdinalIgnoreCase) ? "active" : null)" href="/Admin/Branches">Branch Management</a>
+            <a class="@(currentPath.StartsWith("/Admin/Semesters", StringComparison.OrdinalIgnoreCase) ? "active" : null)" href="/Admin/Semesters">Semester Management</a>
+            <a class="@(currentPath.StartsWith("/Admin/Subjects", StringComparison.OrdinalIgnoreCase) ? "active" : null)" href="/Admin/Subjects">Subject Management</a>
+            <a class="@(currentPath.StartsWith("/Admin/Packages", StringComparison.OrdinalIgnoreCase) ? "active" : null)" href="/Admin/Packages">Package Management</a>
+            <a class="@(currentPath.StartsWith("/Admin/Visitors", StringComparison.OrdinalIgnoreCase) ? "active" : null)" href="/Admin/Visitors">Visitor Records</a>
+            <a class="@(currentPath.StartsWith("/Admin/Reports", StringComparison.OrdinalIgnoreCase) ? "active" : null)" href="/Admin/Reports">Reports</a>
+            <a class="@(currentPath.StartsWith("/Admin/Ads", StringComparison.OrdinalIgnoreCase) ? "active" : null)" href="/Admin/Ads">Advertisement Settings</a>
+            <a class="@(currentPath.StartsWith("/Admin/Payments", StringComparison.OrdinalIgnoreCase) ? "active" : null)" href="/Admin/Payments">Payments</a>
+            <a class="@(currentPath.StartsWith("/Admin/Feedback", StringComparison.OrdinalIgnoreCase) ? "active" : null)" href="/Admin/Feedback">Feedback</a>
+            <a class="@(currentPath.StartsWith("/Admin/ChangePassword", StringComparison.OrdinalIgnoreCase) ? "active" : null)" href="/Admin/ChangePassword">Change Password</a>
+        </nav>
+        <form method="post" action="/Admin/Logout">
+            @Html.AntiForgeryToken()
+            <button type="submit" class="logout-button">Logout</button>
+        </form>
+    </aside>
+    <main class="admin-main">
+        <header class="admin-topbar">
+            <h1>@ViewData["Title"]</h1>
+            <span>@User.Identity?.Name</span>
+        </header>
+        @RenderBody()
+    </main>
+    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

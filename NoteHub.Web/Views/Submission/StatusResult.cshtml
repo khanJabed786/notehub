@@ -1,0 +1,13 @@
+@{
+    Layout = "_Layout";
+}
+<main class="catalog-shell">
+    <section class="submission-form">
+        <p class="eyebrow">Submission status</p>
+        <h1>@ViewBag.Status</h1>
+        @if (!string.IsNullOrEmpty((string?)ViewBag.RejectionReason))
+        {
+            <p>Reason: @ViewBag.RejectionReason</p>
+        }
+    </section>
+</main>

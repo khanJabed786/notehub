@@ -1,0 +1,105 @@
+@model NoteHub.Core.DTOs.NoteDetailDto
+@using NoteHub.Core.DTOs
+@{
+    var related = (IReadOnlyList<NoteSearchItemDto>)ViewBag.Related;
+    var paymentError = TempData["PaymentError"] as string;
+}
+<main class="catalog-shell note-detail-shell">
+    @if (!string.IsNullOrWhiteSpace(paymentError))
+    {
+        <div class="payment-alert" role="alert">@paymentError</div>
+    }
+    <nav class="breadcrumbs" aria-label="Breadcrumb">
+        <a class="breadcrumb-home" href="/" aria-label="Home">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z" /></svg>
+        </a>
+        <span class="breadcrumb-chevron">›</span>
+        <a href="/branches/@Model.BranchSlug">@Model.BranchName</a>
+        <span class="breadcrumb-chevron">/</span>
+        <a href="/subjects?branch=@Model.BranchSlug&amp;semester=@Model.SemesterNumber">Semester @Model.SemesterNumber</a>
+        <span class="breadcrumb-chevron">/</span>
+        <a href="/subjects/@Model.SubjectSlug">@Model.SubjectName</a>
+    </nav>
+    <article class="note-detail-card">
+        <div class="note-detail-content">
+            <div class="note-detail-intro">
+                <div class="note-detail-heading">
+                    <p class="note-branch-pill">@Model.BranchName - Semester @Model.SemesterNumber</p>
+                    <h1>@Model.SubjectName <span>Notes</span></h1>
+                    <p class="note-description">Study notes, reference material, and important topics for @Model.BranchName Semester @Model.SemesterNumber - @Model.SubjectName.</p>
+                </div>
+                <div class="study-illustration" aria-hidden="true">
+                    <svg viewBox="0 0 300 230" role="presentation">
+                        <circle cx="155" cy="112" r="100" fill="#eaf2ff" />
+                        <path d="M45 178h212" stroke="#cfddff" stroke-width="5" stroke-linecap="round" />
+                        <path d="M111 143h113a9 9 0 0 1 9 9v20H111a10 10 0 0 1 0-29Z" fill="#728cff" />
+                        <path d="M119 151h100" stroke="#dbe5ff" stroke-width="4" stroke-linecap="round" />
+                        <path d="M96 170h128a9 9 0 0 1 9 9v19H96a10 10 0 0 1 0-28Z" fill="#435fe2" />
+                        <path d="M106 179h111" stroke="#cdd8ff" stroke-width="4" stroke-linecap="round" />
+                        <path d="m104 105 53-18 59 18-59 20z" fill="#1e3a8a" />
+                        <path d="M120 111v17c18 13 43 13 61 0v-17l-24 8z" fill="#3155b5" />
+                        <path d="m161 106 40 7-3 5-38-6z" fill="#fbbf24" />
+                        <path d="M202 113v26m-7 1h14l-7 12z" fill="#f59e0b" />
+                        <path d="M67 176c0-25 9-43 22-57m-22 57c-3-18-13-29-24-34m24 17c0-19 8-33 20-43m-20 27c-7-13-17-20-29-22" fill="none" stroke="#35a86b" stroke-width="8" stroke-linecap="round" />
+                        <path d="M50 177h35l-4 18H54z" fill="#dbeafe" />
+                    </svg>
+                </div>
+            </div>
+            <dl class="note-facts">
+                <div>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.5A3.5 3.5 0 0 1 6.5 2H12v19H6.5A3.5 3.5 0 0 0 3 24zM21 5.5A3.5 3.5 0 0 0 17.5 2H12v19h5.5A3.5 3.5 0 0 1 21 24z" transform="translate(0 -1)" /></svg>
+                    <span><dt>Subject</dt><dd>@Model.SubjectName</dd></span>
+                </div>
+                <div>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h10l4 4v14H5z" /><path d="M14 3v5h5m-10 4h6m-6 4h6" /></svg>
+                    <span><dt>Reads</dt><dd>@Model.ViewCount</dd></span>
+                </div>
+                <div>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5" /><path d="M4 17v4h16v-4" /></svg>
+                    <span><dt>Download price</dt><dd class="@(Model.IsDownloadable && Model.DownloadPrice <= 0 ? "price-free" : null)">@(Model.IsDownloadable ? (Model.DownloadPrice > 0 ? $"₹{Model.DownloadPrice:0.00}" : "Free") : "Not available")</dd></span>
+                </div>
+            </dl>
+        </div>
+        <aside class="note-detail-actions">
+            <svg class="action-pdf-icon" viewBox="0 0 64 72" aria-hidden="true"><path d="M12 3h27l16 16v47H12z" fill="none" stroke="currentColor" stroke-width="5" stroke-linejoin="round" /><path d="M39 4v17h16" fill="none" stroke="currentColor" stroke-width="5" /><rect x="5" y="35" width="48" height="23" rx="4" fill="#f04444" /><text x="29" y="52" text-anchor="middle" fill="#fff" font-size="15" font-weight="800">PDF</text></svg>
+            <p class="access-kicker">Read on NoteHub</p>
+            <h2>Study this Note</h2>
+            <p class="access-description">Open the PDF in our built-in reader. Reading online is free.</p>
+            <a class="primary-action" href="/reader/@Model.Id">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.5A3.5 3.5 0 0 1 6.5 2H12v19H6.5A3.5 3.5 0 0 0 3 24zM21 5.5A3.5 3.5 0 0 0 17.5 2H12v19h5.5A3.5 3.5 0 0 1 21 24z" transform="translate(0 -1)" /></svg>
+                <span>Read Online Free</span>
+            </a>
+            @if (Model.IsDownloadable)
+            {
+                <form method="post" action="/payment/download/@Model.Id">
+                    @Html.AntiForgeryToken()
+                    <button class="secondary-action" type="submit">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5" /><path d="M4 17v4h16v-4" /></svg>
+                        <span>@(Model.DownloadPrice > 0 ? $"Buy & download · ₹{Model.DownloadPrice:0.00}" : "Download PDF - Free")</span>
+                    </button>
+                </form>
+            }
+            else
+            {
+                <p class="download-unavailable">Offline download is not available for this note.</p>
+            }
+        </aside>
+    </article>
+    @if (related.Count > 0)
+    {
+        <section>
+            <h2>Related notes</h2>
+            <div class="catalog-grid">
+                @foreach (var note in related)
+                {
+                    <article class="card note-card">
+                        <p class="tag">@note.BranchName · Semester @note.SemesterNumber</p>
+                        <h3>@note.Title</h3>
+                        <p>@note.SubjectName</p>
+                        <a href="/notes/@note.Id">View details</a>
+                    </article>
+                }
+            </div>
+        </section>
+    }
+</main>

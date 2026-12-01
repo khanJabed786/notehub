@@ -1,0 +1,57 @@
+@model NoteHub.Web.ViewModels.BranchManagementViewModel
+@{
+    Layout = "_AdminLayout";
+}
+@if (TempData["StatusMessage"] is string status)
+{
+    <div class="admin-alert success">@status</div>
+}
+<section class="admin-panel">
+    <h2>Add branch</h2>
+    <form method="post" action="/Admin/Branches" class="taxonomy-form">
+        @Html.AntiForgeryToken()
+        <div asp-validation-summary="All" class="validation-summary"></div>
+        <label asp-for="Name">Branch name</label>
+        <input asp-for="Name" maxlength="100" />
+        <span asp-validation-for="Name" class="field-validation-error"></span>
+        <label asp-for="ShortDescription">Short description</label>
+        <input asp-for="ShortDescription" maxlength="500" />
+        <span asp-validation-for="ShortDescription" class="field-validation-error"></span>
+        <label asp-for="DisplayOrder">Display order</label>
+        <input asp-for="DisplayOrder" type="number" min="0" />
+        <span asp-validation-for="DisplayOrder" class="field-validation-error"></span>
+        <button type="submit">Add branch</button>
+    </form>
+</section>
+<section class="admin-panel">
+    <h2>Branches</h2>
+    @if (Model.Branches.Count == 0)
+    {
+        <p class="empty-state">No branches have been added.</p>
+    }
+    else
+    {
+        <div class="admin-table-wrap">
+            <table class="admin-table">
+                <thead><tr><th>Order</th><th>Name</th><th>Public URL</th><th>Status</th><th>Action</th></tr></thead>
+                <tbody>
+                @foreach (var branch in Model.Branches)
+                {
+                    <tr>
+                        <td>@branch.DisplayOrder</td>
+                        <td>@branch.Name</td>
+                        <td><code>/branches/@branch.Slug</code></td>
+                        <td>@(branch.IsActive ? "Active" : "Inactive")</td>
+                        <td>
+                            <form method="post" action="/Admin/Branches/@branch.Id/Toggle">
+                                @Html.AntiForgeryToken()
+                                <button type="submit" class="table-action">@(branch.IsActive ? "Deactivate" : "Activate")</button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>

@@ -1,0 +1,56 @@
+@model IReadOnlyList<NoteHub.Core.Entities.Feedback>
+@{
+    Layout = "_AdminLayout";
+    var page = (int)ViewBag.Page;
+    var totalPages = (int)ViewBag.TotalPages;
+}
+<section class="admin-panel">
+    @if (TempData["StatusMessage"] is string status)
+    {
+        <div class="admin-alert success">@status</div>
+    }
+    @if (Model.Count == 0)
+    {
+        <p class="empty-state">No feedback has been submitted yet.</p>
+    }
+    else
+    {
+        <div class="feedback-list">
+            @foreach (var item in Model)
+            {
+                var subject = Uri.EscapeDataString($"NoteHub feedback: {item.Category}");
+                var body = Uri.EscapeDataString($"Hi,\n\nThank you for sharing your feedback:\n\n{item.Message}\n\n");
+                <article class="feedback-item">
+                    <div class="admin-panel-heading">
+                        <div>
+                            <span class="status-badge @item.Status.ToLowerInvariant()">@item.Status</span>
+                            <span class="tag">@item.Category · @item.CreatedAtUtc.ToLocalTime().ToString("dd MMM yyyy, HH:mm")</span>
+                        </div>
+                        <a href="mailto:@item.Email?subject=@subject&amp;body=@body">Reply by email</a>
+                    </div>
+                    <p>@item.Message</p>
+                    <p><strong>From:</strong> @item.Email</p>
+                    <form method="post" action="/Admin/Feedback/@item.Id/Status" class="admin-inline-form">
+                        @Html.AntiForgeryToken()
+                        <label for="status-@item.Id">Status</label>
+                        <select id="status-@item.Id" name="status">
+                            <option value="New" selected="@(item.Status == "New")">New</option>
+                            <option value="Reviewed" selected="@(item.Status == "Reviewed")">Reviewed</option>
+                            <option value="Closed" selected="@(item.Status == "Closed")">Closed</option>
+                        </select>
+                        <button type="submit">Save status</button>
+                    </form>
+                </article>
+            }
+        </div>
+    }
+    @if (totalPages > 1)
+    {
+        <nav class="pagination" aria-label="Feedback pages">
+            @for (var pageNumber = 1; pageNumber <= totalPages; pageNumber++)
+            {
+                <a class="@(pageNumber == page ? "active" : null)" href="/Admin/Feedback?page=@pageNumber">@pageNumber</a>
+            }
+        </nav>
+    }
+</section>
