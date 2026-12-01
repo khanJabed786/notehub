@@ -1,0 +1,17 @@
+.git
+.vs
+.vscode
+**/bin
+**/obj
+**/node_modules
+**/App_Data
+.env
+.env.*
+!.env.example
+**/appsettings.*.json
+**/secrets.json
+**/*.user
+**/*.suo
+**/*.pfx
+**/*.pem
+**/*.key
