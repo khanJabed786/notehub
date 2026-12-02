@@ -5,6 +5,7 @@ using NoteHub.Core.Entities;
 using NoteHub.Infrastructure.Data;
 using NoteHub.Infrastructure.Services;
 using NoteHub.Web.ViewModels;
+using NoteHub.Web.Services;
 using System.Text.RegularExpressions;
 
 namespace NoteHub.Web.Controllers;
@@ -16,7 +17,8 @@ public sealed class AdminNotesController(
     IAuditLogService auditLogs,
     IPdfStorageService pdfStorage,
     SubjectResolutionService subjectResolver,
-    IWebHostEnvironment environment) : Controller
+    IWebHostEnvironment environment,
+    NoteFileUploadProcessor fileProcessor) : Controller
 {
     [HttpGet("")]
     public async Task<IActionResult> Index(string? q, string? state, int page = 1, CancellationToken cancellationToken = default)
@@ -27,6 +29,7 @@ public sealed class AdminNotesController(
             .Include(x => x.Branch)
             .Include(x => x.Semester)
             .Include(x => x.Subject)
+            .Include(x => x.Attachments)
             .AsQueryable();
 
         if (!string.IsNullOrWhiteSpace(q))
@@ -75,16 +78,59 @@ public sealed class AdminNotesController(
         return File(await pdfStorage.OpenReadAsync(note.PrivatePdfPath, cancellationToken), "application/pdf");
     }
 
+    [HttpGet("{id:guid}/Files/{attachmentId:guid}")]
+    public async Task<IActionResult> PreviewAttachment(
+        Guid id,
+        Guid attachmentId,
+        bool download = false,
+        CancellationToken cancellationToken = default)
+    {
+        var attachment = await db.NoteAttachments.AsNoTracking()
+            .FirstOrDefaultAsync(x => x.Id == attachmentId && x.NoteId == id, cancellationToken);
+        if (attachment is null || !await pdfStorage.ExistsAsync(attachment.StoredPath, cancellationToken))
+        {
+            return NotFound();
+        }
+
+        Response.Headers["Cache-Control"] = "private, no-store";
+        Response.Headers["X-Content-Type-Options"] = "nosniff";
+        if (download || !UploadFileFormatValidator.IsInlinePreviewAllowed(attachment.ContentType))
+        {
+            return File(
+                await pdfStorage.OpenReadAsync(attachment.StoredPath, cancellationToken),
+                attachment.ContentType,
+                attachment.OriginalFileName);
+        }
+        Response.Headers["Content-Disposition"] = "inline";
+        return File(await pdfStorage.OpenReadAsync(attachment.StoredPath, cancellationToken), attachment.ContentType);
+    }
+
     [HttpPost("{id:guid}/Verify")]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Verify(Guid id, bool publish, CancellationToken cancellationToken)
     {
-        var note = await db.Notes.FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+        var note = await db.Notes.Include(x => x.Attachments)
+            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
         if (note is null)
         {
             return NotFound();
         }
-        if (string.IsNullOrWhiteSpace(note.PrivatePdfPath) ||
+        var hasFiles = note.Attachments.Count > 0 || !string.IsNullOrWhiteSpace(note.PrivatePdfPath);
+        if (!hasFiles)
+        {
+            TempData["ErrorMessage"] = "Cannot verify: this note has no uploaded files.";
+            return RedirectToAction(nameof(Index));
+        }
+        foreach (var attachment in note.Attachments)
+        {
+            if (!await pdfStorage.ExistsAsync(attachment.StoredPath, cancellationToken))
+            {
+                TempData["ErrorMessage"] = $"Cannot verify: {attachment.OriginalFileName} is missing from storage.";
+                return RedirectToAction(nameof(Index));
+            }
+        }
+        if (note.Attachments.Count == 0 &&
+            !string.IsNullOrWhiteSpace(note.PrivatePdfPath) &&
             !await pdfStorage.ExistsAsync(note.PrivatePdfPath, cancellationToken))
         {
             TempData["ErrorMessage"] = "Cannot verify: the private PDF file is missing.";
@@ -151,7 +197,8 @@ public sealed class AdminNotesController(
     [HttpGet("{id:guid}/Edit")]
     public async Task<IActionResult> Edit(Guid id, CancellationToken cancellationToken)
     {
-        var note = await db.Notes.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+        var note = await db.Notes.AsNoTracking().Include(x => x.Attachments)
+            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
         if (note is null)
         {
             return NotFound();
@@ -172,7 +219,8 @@ public sealed class AdminNotesController(
             IsVerified = note.IsVerified,
             IsPublished = note.IsPublished,
             UpiId = note.UpiId,
-            CurrentUpiQrImagePath = note.UpiQrImagePath
+            CurrentUpiQrImagePath = note.UpiQrImagePath,
+            CurrentAttachments = note.Attachments.OrderBy(x => x.SortOrder).ToList()
         };
         await LoadEditOptionsAsync(model, cancellationToken);
         ViewData["Title"] = "Edit note";
@@ -182,10 +230,11 @@ public sealed class AdminNotesController(
 
     [HttpPost("{id:guid}/Edit")]
     [ValidateAntiForgeryToken]
-    [RequestSizeLimit(30 * 1024 * 1024)]
+    [RequestSizeLimit(90 * 1024 * 1024)]
     public async Task<IActionResult> Edit(Guid id, AdminNoteEditViewModel model, CancellationToken cancellationToken)
     {
-        var note = await db.Notes.FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+        var note = await db.Notes.Include(x => x.Attachments)
+            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
         if (note is null)
         {
             return NotFound();
@@ -216,6 +265,12 @@ public sealed class AdminNotesController(
                 var previousPdfHash = note.Sha256;
                 var previousQrPath = note.UpiQrImagePath;
                 string? newQrPath = null;
+                PreparedNoteFilesResult? preparedFiles = null;
+                var uploads = model.Files.Where(x => x.Length > 0).ToList();
+                if (model.Pdf is not null)
+                {
+                    uploads.Add(model.Pdf);
+                }
                 if (model.UpiQrImage is not null)
                 {
                     var qrResult = await SavePaymentQrAsync(model.UpiQrImage, cancellationToken);
@@ -228,23 +283,46 @@ public sealed class AdminNotesController(
                         newQrPath = qrResult.Path;
                     }
                 }
-                if (model.Pdf is not null)
+                if (uploads.Count > 0)
                 {
-                    var validation = await pdfStorage.ValidateAndStoreAsync(model.Pdf, false, cancellationToken);
-                    if (!validation.IsValid)
+                    preparedFiles = await fileProcessor.ProcessAsync(uploads, false, cancellationToken);
+                    if (!preparedFiles.IsValid)
                     {
-                        ModelState.AddModelError(nameof(model.Pdf), validation.Error ?? "PDF validation failed.");
-                    }
-                    else
-                    {
-                        note.PrivatePdfPath = validation.StoredPath;
-                        note.Sha256 = validation.Sha256;
-                        note.PdfSizeBytes = model.Pdf.Length;
+                        ModelState.AddModelError(nameof(model.Files), preparedFiles.Error ?? "File validation failed.");
                     }
                 }
 
                 if (ModelState.IsValid)
                 {
+                    var newPrimaryPdf = preparedFiles?.Files.FirstOrDefault(x => x.IsPrimaryPdf);
+                    if (newPrimaryPdf is not null)
+                    {
+                        foreach (var oldPrimary in note.Attachments.Where(x => x.IsPrimaryPdf).ToList())
+                        {
+                            note.Attachments.Remove(oldPrimary);
+                            db.NoteAttachments.Remove(oldPrimary);
+                        }
+                        note.PrivatePdfPath = newPrimaryPdf.StoredPath;
+                        note.Sha256 = newPrimaryPdf.Sha256;
+                        note.PdfSizeBytes = newPrimaryPdf.SizeBytes;
+                    }
+                    if (preparedFiles is not null)
+                    {
+                        foreach (var file in preparedFiles.Files)
+                        {
+                            note.Attachments.Add(new NoteAttachment
+                            {
+                                Id = Guid.NewGuid(),
+                                OriginalFileName = file.OriginalFileName,
+                                ContentType = file.ContentType,
+                                StoredPath = file.StoredPath,
+                                Sha256 = file.Sha256,
+                                SizeBytes = file.SizeBytes,
+                                SortOrder = note.Attachments.Count,
+                                IsPrimaryPdf = file.IsPrimaryPdf
+                            });
+                        }
+                    }
                     note.Title = model.Title.Trim();
                     note.Description = model.Description?.Trim();
                     note.BranchId = model.BranchId;
@@ -264,13 +342,29 @@ public sealed class AdminNotesController(
                         note.UpiQrImagePath = newQrPath;
                     }
                     note.UpdatedAtUtc = DateTime.UtcNow;
-                    await db.SaveChangesAsync(cancellationToken);
+                    try
+                    {
+                        await db.SaveChangesAsync(cancellationToken);
+                    }
+                    catch (DbUpdateException)
+                    {
+                        if (preparedFiles is { IsValid: true })
+                        {
+                            await fileProcessor.DeletePreparedFilesAsync(preparedFiles.Files, CancellationToken.None);
+                        }
+                        if (newQrPath is not null)
+                        {
+                            DeletePaymentQr(newQrPath);
+                        }
+                        throw;
+                    }
 
                     if ((model.RemoveUpiQrImage || newQrPath is not null) && previousQrPath is not null)
                     {
                         DeletePaymentQr(previousQrPath);
                     }
-                    if (model.Pdf is not null && previousPdfPath is not null && previousPdfHash != note.Sha256)
+                    if (preparedFiles?.Files.Any(x => x.IsPrimaryPdf) == true &&
+                        previousPdfPath is not null && previousPdfHash != note.Sha256)
                     {
                         await pdfStorage.DeleteAsync(previousPdfPath, cancellationToken);
                     }
@@ -278,6 +372,10 @@ public sealed class AdminNotesController(
                         HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown");
                     TempData["StatusMessage"] = "Note updated.";
                     return RedirectToAction(nameof(Index));
+                }
+                if (preparedFiles is { IsValid: true })
+                {
+                    await fileProcessor.DeletePreparedFilesAsync(preparedFiles.Files, CancellationToken.None);
                 }
                 if (newQrPath is not null)
                 {
@@ -293,6 +391,10 @@ public sealed class AdminNotesController(
             .Where(x => x.Id == id)
             .Select(x => x.UpiQrImagePath)
             .FirstOrDefaultAsync(cancellationToken);
+        model.CurrentAttachments = await db.NoteAttachments.AsNoTracking()
+            .Where(x => x.NoteId == id)
+            .OrderBy(x => x.SortOrder)
+            .ToListAsync(cancellationToken);
         return View(model);
     }
 
@@ -300,7 +402,8 @@ public sealed class AdminNotesController(
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
     {
-        var note = await db.Notes.FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+        var note = await db.Notes.Include(x => x.Attachments)
+            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
         if (note is null)
         {
             return NotFound();
@@ -315,12 +418,16 @@ public sealed class AdminNotesController(
             return RedirectToAction(nameof(Index));
         }
 
-        var storedPdf = note.PrivatePdfPath;
+        var storedPaths = note.Attachments.Select(x => x.StoredPath)
+            .Append(note.PrivatePdfPath)
+            .Where(x => !string.IsNullOrWhiteSpace(x))
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
         db.Notes.Remove(note);
         await db.SaveChangesAsync(cancellationToken);
-        if (!string.IsNullOrWhiteSpace(storedPdf))
+        foreach (var storedPath in storedPaths)
         {
-            await pdfStorage.DeleteAsync(storedPdf, cancellationToken);
+            await pdfStorage.DeleteAsync(storedPath!, cancellationToken);
         }
         if (!string.IsNullOrWhiteSpace(note.UpiQrImagePath))
         {

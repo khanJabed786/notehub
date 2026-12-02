@@ -13,4 +13,13 @@ public sealed record NoteDetailDto(
     bool IsDownloadable,
     long ViewCount,
     long PurchaseCount,
-    DateTime CreatedAtUtc);
+    DateTime CreatedAtUtc,
+    bool HasPdf,
+    IReadOnlyList<NoteAttachmentDto> Attachments);
+
+public sealed record NoteAttachmentDto(
+    Guid Id,
+    string OriginalFileName,
+    string ContentType,
+    int SortOrder,
+    bool IsPrimaryPdf);

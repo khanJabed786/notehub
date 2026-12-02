@@ -183,7 +183,12 @@ public sealed class NoteCatalogService(NoteHubDbContext db) : INoteCatalogServic
                     x.Id, x.Title, x.Description, x.Branch.Name, x.Branch.Slug,
                     x.Semester.Number, x.Subject.Name, x.Subject.Slug,
                     x.DownloadPrice, x.IsDownloadable, x.ViewCount, x.PurchaseCount,
-                    x.CreatedAtUtc))
+                    x.CreatedAtUtc,
+                    x.PrivatePdfPath != null,
+                    x.Attachments.OrderBy(file => file.SortOrder)
+                        .Select(file => new NoteAttachmentDto(
+                            file.Id, file.OriginalFileName, file.ContentType, file.SortOrder, file.IsPrimaryPdf))
+                        .ToList()))
                 .FirstOrDefaultAsync(cancellationToken);
         }
         catch (NpgsqlException)

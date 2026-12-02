@@ -26,4 +26,5 @@ public sealed class Note
     public Branch Branch { get; set; } = null!;
     public Semester Semester { get; set; } = null!;
     public Subject Subject { get; set; } = null!;
+    public ICollection<NoteAttachment> Attachments { get; set; } = new List<NoteAttachment>();
 }

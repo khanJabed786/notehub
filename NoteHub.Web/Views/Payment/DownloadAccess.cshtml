@@ -8,9 +8,24 @@
         <p class="eyebrow">Payment confirmed</p>
         <h1>@note.Title</h1>
         <p>Your download access expires at @(((DateTime)ViewBag.ExpiresAt).ToString("yyyy-MM-dd HH:mm 'UTC'")).</p>
-        <form method="post" action="/payment/download/@ViewBag.PurchaseId/@note.Id">
-            @Html.AntiForgeryToken()
-            <button type="submit">Download PDF</button>
-        </form>
+        @if (note.Attachments.Count > 0)
+        {
+            <div class="attachment-download-list">
+                @foreach (var file in note.Attachments.OrderBy(x => x.SortOrder))
+                {
+                    <form method="post" action="/payment/download/@ViewBag.PurchaseId/@note.Id/files/@file.Id">
+                        @Html.AntiForgeryToken()
+                        <button type="submit">Download @file.OriginalFileName</button>
+                    </form>
+                }
+            </div>
+        }
+        else
+        {
+            <form method="post" action="/payment/download/@ViewBag.PurchaseId/@note.Id">
+                @Html.AntiForgeryToken()
+                <button type="submit">Download PDF</button>
+            </form>
+        }
     </section>
 </main>

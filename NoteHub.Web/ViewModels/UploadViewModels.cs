@@ -18,8 +18,7 @@ public sealed class AdminUploadViewModel
     public decimal DownloadPrice { get; set; }
     public bool IsPublished { get; set; }
     public bool IsDownloadable { get; set; } = true;
-    [Required] public IFormFile? Pdf { get; set; }
-    public IFormFile? CoverImage { get; set; }
+    public List<IFormFile> Files { get; set; } = [];
 }
 
 public sealed class BulkUploadViewModel
@@ -56,7 +55,7 @@ public sealed class SubmissionViewModel
     public string SubjectName { get; set; } = "";
     [StringLength(2000)]
     public string? Description { get; set; }
-    [Required] public IFormFile? Pdf { get; set; }
+    public List<IFormFile> Files { get; set; } = [];
     [Required]
     public bool CopyrightConfirmed { get; set; }
     [Required]

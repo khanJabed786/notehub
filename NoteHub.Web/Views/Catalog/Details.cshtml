@@ -3,6 +3,8 @@
 @{
     var related = (IReadOnlyList<NoteSearchItemDto>)ViewBag.Related;
     var paymentError = TempData["PaymentError"] as string;
+    var paid = Model.DownloadPrice > 0;
+    var primaryPdf = Model.Attachments.FirstOrDefault(x => x.IsPrimaryPdf);
 }
 <main class="catalog-shell note-detail-shell">
     @if (!string.IsNullOrWhiteSpace(paymentError))
@@ -61,23 +63,43 @@
             </dl>
         </div>
         <aside class="note-detail-actions">
-            <svg class="action-pdf-icon" viewBox="0 0 64 72" aria-hidden="true"><path d="M12 3h27l16 16v47H12z" fill="none" stroke="currentColor" stroke-width="5" stroke-linejoin="round" /><path d="M39 4v17h16" fill="none" stroke="currentColor" stroke-width="5" /><rect x="5" y="35" width="48" height="23" rx="4" fill="#f04444" /><text x="29" y="52" text-anchor="middle" fill="#fff" font-size="15" font-weight="800">PDF</text></svg>
+            <svg class="action-pdf-icon" viewBox="0 0 64 72" aria-hidden="true"><path d="M12 3h27l16 16v47H12z" fill="none" stroke="currentColor" stroke-width="5" stroke-linejoin="round" /><path d="M39 4v17h16" fill="none" stroke="currentColor" stroke-width="5" /><rect x="5" y="35" width="48" height="23" rx="4" fill="#f04444" /><text x="29" y="52" text-anchor="middle" fill="#fff" font-size="15" font-weight="800">FILE</text></svg>
             <p class="access-kicker">Read on NoteHub</p>
             <h2>Study this Note</h2>
-            <p class="access-description">Open the PDF in our built-in reader. Reading online is free.</p>
-            <a class="primary-action" href="/reader/@Model.Id">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.5A3.5 3.5 0 0 1 6.5 2H12v19H6.5A3.5 3.5 0 0 0 3 24zM21 5.5A3.5 3.5 0 0 0 17.5 2H12v19h5.5A3.5 3.5 0 0 1 21 24z" transform="translate(0 -1)" /></svg>
-                <span>Read Online Free</span>
-            </a>
+            @if (Model.HasPdf)
+            {
+                <p class="access-description">Open the PDF in our built-in reader. Reading online is free.</p>
+                <a class="primary-action" href="/reader/@Model.Id">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.5A3.5 3.5 0 0 1 6.5 2H12v19H6.5A3.5 3.5 0 0 0 3 24zM21 5.5A3.5 3.5 0 0 0 17.5 2H12v19h5.5A3.5 3.5 0 0 1 21 24z" transform="translate(0 -1)" /></svg>
+                    <span>Read Online Free</span>
+                </a>
+            }
+            else
+            {
+                <p class="access-description">Preview images and view the available study materials below.</p>
+            }
             @if (Model.IsDownloadable)
             {
-                <form method="post" action="/payment/download/@Model.Id">
-                    @Html.AntiForgeryToken()
-                    <button class="secondary-action" type="submit">
-                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5" /><path d="M4 17v4h16v-4" /></svg>
-                        <span>@(Model.DownloadPrice > 0 ? $"Buy & download · ₹{Model.DownloadPrice:0.00}" : "Download PDF - Free")</span>
-                    </button>
-                </form>
+                @if (paid)
+                {
+                    <form method="post" action="/payment/download/@Model.Id">
+                        @Html.AntiForgeryToken()
+                        <button class="secondary-action" type="submit">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5" /><path d="M4 17v4h16v-4" /></svg>
+                            <span>Buy &amp; download materials · ₹@Model.DownloadPrice.ToString("0.00")</span>
+                        </button>
+                    </form>
+                }
+                else if (Model.HasPdf && (primaryPdf is not null || Model.Attachments.Count == 0))
+                {
+                    <form method="post" action="/payment/download/@Model.Id">
+                        @Html.AntiForgeryToken()
+                        <button class="secondary-action" type="submit">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5" /><path d="M4 17v4h16v-4" /></svg>
+                            <span>Download PDF - Free</span>
+                        </button>
+                    </form>
+                }
             }
             else
             {
@@ -85,6 +107,48 @@
             }
         </aside>
     </article>
+    @if (Model.Attachments.Count > 0)
+    {
+        <section class="note-materials">
+            <h2>Study materials</h2>
+            <div class="attachment-grid">
+                @foreach (var file in Model.Attachments.OrderBy(x => x.SortOrder))
+                {
+                    var fileUrl = $"/notes/{Model.Id}/files/{file.Id}";
+                    <article class="attachment-card">
+                        @if (file.ContentType.StartsWith("image/", StringComparison.Ordinal))
+                        {
+                            <a class="attachment-image-frame" href="@fileUrl" target="_blank" rel="noopener">
+                                <img src="@fileUrl" alt="@file.OriginalFileName" loading="lazy" />
+                            </a>
+                        }
+                        else
+                        {
+                            <div class="attachment-file-icon">@System.IO.Path.GetExtension(file.OriginalFileName).TrimStart('.').ToUpperInvariant()</div>
+                        }
+                        <h3>@file.OriginalFileName</h3>
+                        @if (file.ContentType == "application/pdf")
+                        {
+                            <a href="@fileUrl" target="_blank" rel="noopener">Open PDF preview</a>
+                        }
+                        else if (!file.ContentType.StartsWith("image/", StringComparison.Ordinal) &&
+                            !paid && Model.IsDownloadable)
+                        {
+                            <a href="@fileUrl">Open / download</a>
+                        }
+                        @if (!paid && Model.IsDownloadable)
+                        {
+                            <a href="@(fileUrl + "?download=true")">Download file</a>
+                        }
+                        else if (paid && Model.IsDownloadable)
+                        {
+                            <span class="muted">Download after purchase</span>
+                        }
+                    </article>
+                }
+            </div>
+        </section>
+    }
     @if (related.Count > 0)
     {
         <section>

@@ -534,6 +534,7 @@ public sealed class PaymentController(
     {
         var entitlement = await db.DownloadEntitlements
             .Include(x => x.Note)
+                .ThenInclude(x => x.Attachments)
             .Include(x => x.Purchase)
             .FirstOrDefaultAsync(x =>
                 x.PurchaseId == purchaseId &&
@@ -545,6 +546,7 @@ public sealed class PaymentController(
         {
             return NotFound();
         }
+        Response.Headers["Cache-Control"] = "private, no-store";
         ViewBag.PurchaseId = purchaseId;
         ViewBag.Note = entitlement.Note;
         ViewBag.ExpiresAt = entitlement.ExpiresAtUtc;
@@ -564,6 +566,10 @@ public sealed class PaymentController(
                 .ThenInclude(x => x.PackageNotes)
                     .ThenInclude(x => x.Note)
                         .ThenInclude(x => x.Subject)
+            .Include(x => x.Package)
+                .ThenInclude(x => x.PackageNotes)
+                .ThenInclude(x => x.Note)
+                    .ThenInclude(x => x.Attachments)
             .FirstOrDefaultAsync(x =>
                 x.PurchaseId == purchaseId &&
                 x.ExpiresAtUtc > DateTime.UtcNow &&
@@ -623,6 +629,35 @@ public sealed class PaymentController(
             $"{note.Title}.pdf");
     }
 
+    [HttpPost("package-download/{purchaseId:guid}/{noteId:guid}/files/{attachmentId:guid}")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> DownloadPackageAttachment(
+        Guid purchaseId,
+        Guid noteId,
+        Guid attachmentId,
+        CancellationToken cancellationToken)
+    {
+        var entitled = await db.PackageEntitlements.AsNoTracking()
+            .AnyAsync(x =>
+                x.PurchaseId == purchaseId &&
+                x.Purchase.Status == PurchaseStatus.Paid &&
+                x.ExpiresAtUtc > DateTime.UtcNow &&
+                x.Package.PackageNotes.Any(item => item.NoteId == noteId),
+                cancellationToken);
+        if (!entitled)
+        {
+            return NotFound();
+        }
+
+        var attachment = await db.NoteAttachments.AsNoTracking()
+            .FirstOrDefaultAsync(x => x.NoteId == noteId && x.Id == attachmentId, cancellationToken);
+        if (attachment is null || !await pdfStorage.ExistsAsync(attachment.StoredPath, cancellationToken))
+        {
+            return NotFound();
+        }
+        return await SendAttachmentDownloadAsync(attachment, noteId, purchaseId, cancellationToken);
+    }
+
     [HttpPost("download/{purchaseId:guid}/{noteId:guid}")]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> DownloadAccess(Guid purchaseId, Guid noteId, CancellationToken cancellationToken)
@@ -663,6 +698,63 @@ public sealed class PaymentController(
         var stream = await pdfStorage.OpenReadAsync(note.PrivatePdfPath, cancellationToken);
         Response.Headers["Cache-Control"] = "private, no-store";
         return File(stream, "application/pdf", $"{note.Title}.pdf");
+    }
+
+    [HttpPost("download/{purchaseId:guid}/{noteId:guid}/files/{attachmentId:guid}")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> DownloadAccessAttachment(
+        Guid purchaseId,
+        Guid noteId,
+        Guid attachmentId,
+        CancellationToken cancellationToken)
+    {
+        var entitled = await db.DownloadEntitlements.AsNoTracking()
+            .AnyAsync(x =>
+                x.PurchaseId == purchaseId &&
+                x.NoteId == noteId &&
+                x.Purchase.Status == PurchaseStatus.Paid &&
+                !x.Revoked &&
+                x.ExpiresAtUtc > DateTime.UtcNow,
+                cancellationToken);
+        if (!entitled)
+        {
+            return NotFound();
+        }
+
+        var attachment = await db.NoteAttachments.AsNoTracking()
+            .FirstOrDefaultAsync(x => x.NoteId == noteId && x.Id == attachmentId, cancellationToken);
+        if (attachment is null || !await pdfStorage.ExistsAsync(attachment.StoredPath, cancellationToken))
+        {
+            return NotFound();
+        }
+        return await SendAttachmentDownloadAsync(attachment, noteId, purchaseId, cancellationToken);
+    }
+
+    private async Task<IActionResult> SendAttachmentDownloadAsync(
+        NoteAttachment attachment,
+        Guid noteId,
+        Guid purchaseId,
+        CancellationToken cancellationToken)
+    {
+        var anonymousId = Request.Cookies["NH_ANON_SESSION"] ??
+            HttpContext.Connection.RemoteIpAddress?.ToString() ?? "anonymous";
+        db.DownloadLogs.Add(new DownloadLog
+        {
+            Id = Guid.NewGuid(),
+            NoteId = noteId,
+            PurchaseId = purchaseId,
+            AnonymousSessionIdHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(anonymousId))).ToLowerInvariant(),
+            IpAddressHash = Convert.ToHexString(SHA256.HashData(
+                Encoding.UTF8.GetBytes(HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown"))).ToLowerInvariant(),
+            DownloadedAtUtc = DateTime.UtcNow
+        });
+        await db.SaveChangesAsync(cancellationToken);
+        Response.Headers["Cache-Control"] = "private, no-store";
+        Response.Headers["X-Content-Type-Options"] = "nosniff";
+        return File(
+            await pdfStorage.OpenReadAsync(attachment.StoredPath, cancellationToken),
+            attachment.ContentType,
+            attachment.OriginalFileName);
     }
 
     [HttpPost("webhook")]

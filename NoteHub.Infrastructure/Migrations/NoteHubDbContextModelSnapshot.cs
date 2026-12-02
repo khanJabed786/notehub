@@ -331,14 +331,13 @@ namespace NoteHub.Infrastructure.Migrations
                         .HasColumnType("text");
 
                     b.Property<string>("OriginalFileName")
-                        .IsRequired()
-                        .HasColumnType("text");
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
 
                     b.Property<long>("PdfSizeBytes")
                         .HasColumnType("bigint");
 
                     b.Property<string>("QuarantinePdfPath")
-                        .IsRequired()
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
 
@@ -357,7 +356,6 @@ namespace NoteHub.Infrastructure.Migrations
                         .HasColumnType("uuid");
 
                     b.Property<string>("Sha256")
-                        .IsRequired()
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
@@ -397,6 +395,53 @@ namespace NoteHub.Infrastructure.Migrations
                     b.HasIndex("SubjectId");
 
                     b.ToTable("AnonymousSubmissions", (string)null);
+                });
+
+            modelBuilder.Entity("NoteHub.Core.Entities.AnonymousSubmissionAttachment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<bool>("IsPrimaryPdf")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("OriginalFileName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<string>("Sha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("StoredPath")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<Guid>("SubmissionId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Sha256");
+
+                    b.HasIndex("SubmissionId", "SortOrder");
+
+                    b.ToTable("AnonymousSubmissionAttachments", (string)null);
                 });
 
             modelBuilder.Entity("NoteHub.Core.Entities.AuditLog", b =>
@@ -822,6 +867,53 @@ namespace NoteHub.Infrastructure.Migrations
 
                             t.HasCheckConstraint("CK_Notes_PublishedRequiresVerification", "NOT \"IsPublished\" OR \"IsVerified\"");
                         });
+                });
+
+            modelBuilder.Entity("NoteHub.Core.Entities.NoteAttachment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<bool>("IsPrimaryPdf")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("NoteId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("OriginalFileName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<string>("Sha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("StoredPath")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Sha256");
+
+                    b.HasIndex("NoteId", "SortOrder");
+
+                    b.ToTable("NoteAttachments", (string)null);
                 });
 
             modelBuilder.Entity("NoteHub.Core.Entities.Package", b =>
@@ -2043,6 +2135,17 @@ namespace NoteHub.Infrastructure.Migrations
                     b.Navigation("Subject");
                 });
 
+            modelBuilder.Entity("NoteHub.Core.Entities.AnonymousSubmissionAttachment", b =>
+                {
+                    b.HasOne("NoteHub.Core.Entities.AnonymousSubmission", "Submission")
+                        .WithMany("Attachments")
+                        .HasForeignKey("SubmissionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Submission");
+                });
+
             modelBuilder.Entity("NoteHub.Core.Entities.DownloadEntitlement", b =>
                 {
                     b.HasOne("NoteHub.Core.Entities.Note", "Note")
@@ -2087,6 +2190,17 @@ namespace NoteHub.Infrastructure.Migrations
                     b.Navigation("Semester");
 
                     b.Navigation("Subject");
+                });
+
+            modelBuilder.Entity("NoteHub.Core.Entities.NoteAttachment", b =>
+                {
+                    b.HasOne("NoteHub.Core.Entities.Note", "Note")
+                        .WithMany("Attachments")
+                        .HasForeignKey("NoteId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Note");
                 });
 
             modelBuilder.Entity("NoteHub.Core.Entities.Package", b =>
@@ -2225,11 +2339,21 @@ namespace NoteHub.Infrastructure.Migrations
                     b.Navigation("Batch");
                 });
 
+            modelBuilder.Entity("NoteHub.Core.Entities.AnonymousSubmission", b =>
+                {
+                    b.Navigation("Attachments");
+                });
+
             modelBuilder.Entity("NoteHub.Core.Entities.Branch", b =>
                 {
                     b.Navigation("Semesters");
 
                     b.Navigation("Subjects");
+                });
+
+            modelBuilder.Entity("NoteHub.Core.Entities.Note", b =>
+                {
+                    b.Navigation("Attachments");
                 });
 
             modelBuilder.Entity("NoteHub.Core.Entities.Package", b =>

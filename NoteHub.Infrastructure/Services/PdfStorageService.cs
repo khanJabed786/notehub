@@ -13,10 +13,17 @@ using Microsoft.Extensions.Hosting;
 namespace NoteHub.Infrastructure.Services;
 
 public sealed record PdfValidationResult(bool IsValid, string? Sha256, string? StoredPath, string? Error);
+public sealed record StoredFileValidationResult(
+    bool IsValid,
+    string? Sha256,
+    string? StoredPath,
+    string? ContentType,
+    string? Error);
 
 public interface IPdfStorageService
 {
     Task<PdfValidationResult> ValidateAndStoreAsync(IFormFile file, bool quarantine, CancellationToken cancellationToken = default);
+    Task<StoredFileValidationResult> ValidateAndStoreFileAsync(IFormFile file, bool quarantine, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<ZipPdfResult>> ExtractPdfEntriesAsync(IFormFile zip, string quarantineRoot, CancellationToken cancellationToken = default);
     Task<bool> ExistsAsync(string storedPath, CancellationToken cancellationToken = default);
     Task<Stream> OpenReadAsync(string storedPath, CancellationToken cancellationToken = default);
@@ -32,7 +39,8 @@ public sealed class PdfStorageService(
     IWebHostEnvironment environment,
     IHttpClientFactory httpClientFactory) : IPdfStorageService
 {
-    private const long MaxPdfBytes = 25 * 1024 * 1024;
+    private const long MaxFileBytes = 25 * 1024 * 1024;
+    private const long MaxPdfBytes = MaxFileBytes;
     private const long MaxZipBytes = 100 * 1024 * 1024;
     private const int MaxZipEntries = 500;
     private const long MaxUncompressedBytes = 250 * 1024 * 1024;
@@ -41,39 +49,50 @@ public sealed class PdfStorageService(
 
     public async Task<PdfValidationResult> ValidateAndStoreAsync(IFormFile file, bool quarantine, CancellationToken cancellationToken = default)
     {
-        if (file.Length <= 0 || file.Length > MaxPdfBytes)
-        {
-            return new(false, null, null, "PDF must be between 1 byte and 25 MB.");
-        }
         if (!string.Equals(Path.GetExtension(file.FileName), ".pdf", StringComparison.OrdinalIgnoreCase))
         {
             return new(false, null, null, "Only PDF files are allowed.");
         }
 
-        await using var stream = file.OpenReadStream();
-        var signature = new byte[5];
-        var read = await stream.ReadAsync(signature, cancellationToken);
-        if (read < 5 || !signature.AsSpan().SequenceEqual("%PDF-"u8))
+        var result = await ValidateAndStoreFileAsync(file, quarantine, cancellationToken);
+        return new(result.IsValid, result.Sha256, result.StoredPath, result.Error);
+    }
+
+    public async Task<StoredFileValidationResult> ValidateAndStoreFileAsync(
+        IFormFile file,
+        bool quarantine,
+        CancellationToken cancellationToken = default)
+    {
+        if (file.Length <= 0 || file.Length > MaxFileBytes)
         {
-            return new(false, null, null, "The file signature is not a valid PDF.");
+            return new(false, null, null, null, "Each file must be between 1 byte and 25 MB.");
         }
 
-        stream.Position = 0;
+        var validation = await UploadFileFormatValidator.ValidateAsync(file, cancellationToken);
+        if (validation.ContentType is null)
+        {
+            return new(false, null, null, null, validation.Error);
+        }
+
+        await using var stream = file.OpenReadStream();
         using var sha = SHA256.Create();
         var hash = await sha.ComputeHashAsync(stream, cancellationToken);
         var hex = Convert.ToHexString(hash).ToLowerInvariant();
 
         var duplicate = await db.Notes.AsNoTracking().AnyAsync(x => x.Sha256 == hex, cancellationToken)
-            || await db.AnonymousSubmissions.AsNoTracking().AnyAsync(x => x.Sha256 == hex, cancellationToken);
+            || await db.AnonymousSubmissions.AsNoTracking().AnyAsync(x => x.Sha256 == hex, cancellationToken)
+            || await db.NoteAttachments.AsNoTracking().AnyAsync(x => x.Sha256 == hex, cancellationToken)
+            || await db.AnonymousSubmissionAttachments.AsNoTracking().AnyAsync(x => x.Sha256 == hex, cancellationToken);
         if (duplicate)
         {
-            return new(false, hex, null, "A file with this SHA-256 hash has already been submitted or uploaded.");
+            return new(false, hex, null, validation.ContentType, "A file with this SHA-256 hash has already been submitted or uploaded.");
         }
 
         stream.Position = 0;
         if (cloudinary is not null)
         {
-            var publicId = $"notehub/{(quarantine ? "quarantine" : "notes")}/{Guid.NewGuid():N}.pdf";
+            var extension = Path.GetExtension(file.FileName).ToLowerInvariant();
+            var publicId = $"notehub/{(quarantine ? "quarantine" : "notes")}/{Guid.NewGuid():N}{extension}";
             var upload = new RawUploadParams
             {
                 File = new FileDescription(Path.GetFileName(file.FileName), stream),
@@ -86,20 +105,20 @@ public sealed class PdfStorageService(
             var result = await cloudinary.UploadAsync(upload, cancellationToken: cancellationToken);
             if (result.Error is not null || string.IsNullOrWhiteSpace(result.PublicId))
             {
-                throw new InvalidOperationException($"Cloudinary PDF upload failed: {result.Error?.Message ?? "No asset ID was returned."}");
+                throw new InvalidOperationException($"Cloudinary file upload failed: {result.Error?.Message ?? "No asset ID was returned."}");
             }
-            return new(true, hex, CloudinaryPathPrefix + result.PublicId, null);
+            return new(true, hex, CloudinaryPathPrefix + result.PublicId, validation.ContentType, null);
         }
 
         var root = ResolveAbsolutePath(Path.Combine(
             configuration["PrivateStorage:Root"] ?? "App_Data/private",
             quarantine ? "quarantine" : "notes"));
         Directory.CreateDirectory(root);
-        var relativeName = $"{Guid.NewGuid():N}.pdf";
+        var relativeName = $"{Guid.NewGuid():N}{Path.GetExtension(file.FileName).ToLowerInvariant()}";
         var fullPath = Path.Combine(root, relativeName);
         await using var destination = new FileStream(fullPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
         await stream.CopyToAsync(destination, cancellationToken);
-        return new(true, hex, Path.GetFullPath(fullPath), null);
+        return new(true, hex, Path.GetFullPath(fullPath), validation.ContentType, null);
     }
 
     public async Task<bool> ExistsAsync(string storedPath, CancellationToken cancellationToken = default)

@@ -3,7 +3,7 @@
     Layout = "_AdminLayout";
 }
 <section class="admin-panel password-panel">
-    <h2>Upload a PDF</h2>
+    <h2>Upload note materials</h2>
     <form method="post" action="/Admin/Upload" enctype="multipart/form-data">
         @Html.AntiForgeryToken()
         <div asp-validation-summary="All" class="validation-summary"></div>
@@ -29,9 +29,9 @@
         <label asp-for="DownloadPrice">Download price (INR)</label>
         <input asp-for="DownloadPrice" type="number" min="0" step="0.01" />
         <label><input asp-for="IsDownloadable" /> Downloadable</label>
-        <label asp-for="Pdf">PDF file</label>
-        <input asp-for="Pdf" type="file" accept=".pdf,application/pdf" />
-        <p class="muted">Uploaded files stay private until an administrator verifies and publishes them.</p>
+        <label asp-for="Files">Files</label>
+        <input asp-for="Files" type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,.doc,.docx,.ppt,.pptx,.xls,.xlsx,application/pdf,image/*" />
+        <p class="muted">PDF, images, and Office files. Up to 12 files, 25 MB each and 80 MB total. Uploaded files stay private until verified and published.</p>
         <button type="submit">Upload for verification</button>
     </form>
 </section>

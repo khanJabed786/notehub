@@ -19,9 +19,9 @@ public sealed class AnonymousSubmission
     public Guid SemesterId { get; set; }
     public Guid SubjectId { get; set; }
     public string? Description { get; set; }
-    public required string QuarantinePdfPath { get; set; }
-    public required string OriginalFileName { get; set; }
-    public required string Sha256 { get; set; }
+    public string? QuarantinePdfPath { get; set; }
+    public string? OriginalFileName { get; set; }
+    public string? Sha256 { get; set; }
     public long PdfSizeBytes { get; set; }
     public SubmissionStatus Status { get; set; } = SubmissionStatus.Pending;
     public bool CopyrightConfirmed { get; set; }
@@ -32,4 +32,5 @@ public sealed class AnonymousSubmission
     public Branch Branch { get; set; } = null!;
     public Semester Semester { get; set; } = null!;
     public Subject Subject { get; set; } = null!;
+    public ICollection<AnonymousSubmissionAttachment> Attachments { get; set; } = new List<AnonymousSubmissionAttachment>();
 }

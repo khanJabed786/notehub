@@ -29,4 +29,21 @@ public sealed class NoteConfiguration : IEntityTypeConfiguration<Note>
         builder.HasOne(x => x.Semester).WithMany().HasForeignKey(x => x.SemesterId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(x => x.Subject).WithMany().HasForeignKey(x => x.SubjectId).OnDelete(DeleteBehavior.Restrict);
     }
+
+    public sealed class NoteAttachmentConfiguration : IEntityTypeConfiguration<NoteAttachment>
+    {
+        public void Configure(EntityTypeBuilder<NoteAttachment> builder)
+        {
+            builder.ToTable("NoteAttachments");
+            builder.HasKey(x => x.Id);
+            builder.Property(x => x.OriginalFileName).HasMaxLength(255).IsRequired();
+            builder.Property(x => x.ContentType).HasMaxLength(150).IsRequired();
+            builder.Property(x => x.StoredPath).HasMaxLength(500).IsRequired();
+            builder.Property(x => x.Sha256).HasMaxLength(64).IsRequired();
+            builder.HasIndex(x => new { x.NoteId, x.SortOrder });
+            builder.HasIndex(x => x.Sha256);
+            builder.HasOne(x => x.Note).WithMany(x => x.Attachments)
+                .HasForeignKey(x => x.NoteId).OnDelete(DeleteBehavior.Cascade);
+        }
+    }
 }

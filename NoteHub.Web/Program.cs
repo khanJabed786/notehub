@@ -28,6 +28,7 @@ builder.Services.AddSingleton<IPurchaseEmailSender, SmtpPurchaseEmailSender>();
 builder.Services.AddScoped<IAuditLogService, AuditLogService>();
 builder.Services.AddScoped<IPdfStorageService, PdfStorageService>();
 builder.Services.AddScoped<SubjectResolutionService>();
+builder.Services.AddScoped<NoteFileUploadProcessor>();
 
 builder.Services.AddIdentity<IdentityUser, IdentityRole>(options =>
 {

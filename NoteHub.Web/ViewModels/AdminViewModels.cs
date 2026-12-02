@@ -118,9 +118,11 @@ public sealed class AdminNoteEditViewModel
     public bool IsVerified { get; set; }
     public bool IsPublished { get; set; }
     public IFormFile? Pdf { get; set; }
+    public List<IFormFile> Files { get; set; } = [];
     public IFormFile? UpiQrImage { get; set; }
     public bool RemoveUpiQrImage { get; set; }
     public string? CurrentUpiQrImagePath { get; set; }
+    public IReadOnlyList<NoteAttachment> CurrentAttachments { get; set; } = Array.Empty<NoteAttachment>();
     public IReadOnlyList<Branch> Branches { get; set; } = Array.Empty<Branch>();
     public IReadOnlyList<Semester> Semesters { get; set; } = Array.Empty<Semester>();
 }

@@ -35,8 +35,9 @@
             <span asp-validation-for="SubjectName" class="field-validation-error"></span>
             <label asp-for="Description">Description</label>
             <textarea asp-for="Description"></textarea>
-            <label asp-for="Pdf">PDF file</label>
-            <input asp-for="Pdf" type="file" accept=".pdf,application/pdf" />
+            <label asp-for="Files">Files</label>
+            <input asp-for="Files" type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,.doc,.docx,.ppt,.pptx,.xls,.xlsx,application/pdf,image/*" />
+            <p class="muted">PDF, images, and Office files. Up to 12 files, 25 MB each and 80 MB total. PDF is optional.</p>
             <label class="auth-check"><input asp-for="CopyrightConfirmed" /> I confirm that I created this material or have permission to share it.</label>
             <label class="auth-check"><input asp-for="TermsAccepted" /> I accept the <a href="/terms" target="_blank" rel="noopener">Terms</a> and <a href="/copyright-policy" target="_blank" rel="noopener">Copyright Policy</a>, including NoteHub's permission to review and, if approved, display my submission.</label>
             <button type="submit">Submit for approval</button>

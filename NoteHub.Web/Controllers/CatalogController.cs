@@ -3,13 +3,17 @@ using Microsoft.EntityFrameworkCore;
 using NoteHub.Core.Interfaces;
 using NoteHub.Infrastructure.Data;
 using NoteHub.Core.Entities;
+using NoteHub.Infrastructure.Services;
 using NoteHub.Web.ViewModels;
 using System.Security.Cryptography;
 using System.Text;
 
 namespace NoteHub.Web.Controllers;
 
-public sealed class CatalogController(INoteCatalogService catalog, NoteHubDbContext db) : Controller
+public sealed class CatalogController(
+    INoteCatalogService catalog,
+    NoteHubDbContext db,
+    IPdfStorageService storage) : Controller
 {
     [HttpGet("/notes")]
     public async Task<IActionResult> Explore(
@@ -140,5 +144,50 @@ public sealed class CatalogController(INoteCatalogService catalog, NoteHubDbCont
         ViewData["Title"] = note.Title;
         ViewBag.Related = await catalog.GetRelatedNotesAsync(id, entity.SubjectId, cancellationToken);
         return View(note);
+    }
+
+    [HttpGet("/notes/{id:guid}/files/{attachmentId:guid}")]
+    public async Task<IActionResult> OpenAttachment(
+        Guid id,
+        Guid attachmentId,
+        bool download = false,
+        CancellationToken cancellationToken = default)
+    {
+        var note = await db.Notes.AsNoTracking()
+            .Where(x => x.Id == id && x.IsPublished)
+            .Select(x => new { x.DownloadPrice, x.IsDownloadable })
+            .FirstOrDefaultAsync(cancellationToken);
+        if (note is null)
+        {
+            return NotFound();
+        }
+
+        var attachment = await db.NoteAttachments.AsNoTracking()
+            .FirstOrDefaultAsync(x => x.NoteId == id && x.Id == attachmentId, cancellationToken);
+        if (attachment is null || !await storage.ExistsAsync(attachment.StoredPath, cancellationToken))
+        {
+            return NotFound();
+        }
+        var canPreview = UploadFileFormatValidator.IsInlinePreviewAllowed(attachment.ContentType);
+        var isAttachmentDownload = download || !canPreview;
+        if (isAttachmentDownload && (!note.IsDownloadable || note.DownloadPrice > 0))
+        {
+            return Forbid();
+        }
+
+        Response.Headers["Cache-Control"] = "private, no-store";
+        Response.Headers["X-Content-Type-Options"] = "nosniff";
+        if (!isAttachmentDownload)
+        {
+            Response.Headers["Content-Disposition"] = "inline";
+            return File(
+                await storage.OpenReadAsync(attachment.StoredPath, cancellationToken),
+                attachment.ContentType);
+        }
+
+        return File(
+            await storage.OpenReadAsync(attachment.StoredPath, cancellationToken),
+            attachment.ContentType,
+            attachment.OriginalFileName);
     }
 }

@@ -21,10 +21,23 @@
                 <article class="card compact">
                     <h2>@item.Note.Title</h2>
                     <p>@item.Note.Subject.Name</p>
-                    <form method="post" action="/payment/package-download/@Model.PurchaseId/@item.NoteId">
-                        @Html.AntiForgeryToken()
-                        <button type="submit">Download PDF</button>
-                    </form>
+                    @if (item.Note.Attachments.Count > 0)
+                    {
+                        @foreach (var file in item.Note.Attachments.OrderBy(x => x.SortOrder))
+                        {
+                            <form method="post" action="/payment/package-download/@Model.PurchaseId/@item.NoteId/files/@file.Id">
+                                @Html.AntiForgeryToken()
+                                <button type="submit">Download @file.OriginalFileName</button>
+                            </form>
+                        }
+                    }
+                    else
+                    {
+                        <form method="post" action="/payment/package-download/@Model.PurchaseId/@item.NoteId">
+                            @Html.AntiForgeryToken()
+                            <button type="submit">Download PDF</button>
+                        </form>
+                    }
                 </article>
             }
         </div>

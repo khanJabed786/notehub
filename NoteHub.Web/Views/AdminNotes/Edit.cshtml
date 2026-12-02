@@ -44,9 +44,19 @@
             <img class="payment-qr-preview" src="@Model.CurrentUpiQrImagePath" alt="Current QR code for this note" />
             <label><input asp-for="RemoveUpiQrImage" /> Remove note-specific QR and use the site-wide QR</label>
         }
-        <label asp-for="Pdf">Replace PDF (optional)</label>
-        <input asp-for="Pdf" type="file" accept=".pdf,application/pdf" />
-        <p class="muted">Leave the PDF blank to keep the current file. A published note must also be verified. Set or change optional UPI details here before publishing.</p>
+        @if (Model.CurrentAttachments.Count > 0)
+        {
+            <h3>Current files</h3>
+            <ul class="current-attachment-list">
+                @foreach (var file in Model.CurrentAttachments)
+                {
+                    <li><a href="/Admin/Notes/@ViewBag.NoteId/Files/@file.Id" target="_blank" rel="noopener">@file.OriginalFileName</a></li>
+                }
+            </ul>
+        }
+        <label asp-for="Files">Add files or replace the primary PDF</label>
+        <input asp-for="Files" type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,.doc,.docx,.ppt,.pptx,.xls,.xlsx,application/pdf,image/*" />
+        <p class="muted">PDF, images, and Office files. Up to 12 files, 25 MB each and 80 MB total. Leave empty to keep current files. A published note must also be verified.</p>
         <button type="submit">Save note</button>
     </form>
 </section>

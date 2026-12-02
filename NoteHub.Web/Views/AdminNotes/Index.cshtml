@@ -12,7 +12,7 @@
     { <div class="admin-alert error">@error</div> }
     <div class="admin-panel-heading">
         <h2>Review notes before publication</h2>
-        <a class="admin-primary-link" href="/Admin/Upload">Upload a PDF</a>
+        <a class="admin-primary-link" href="/Admin/Upload">Upload note materials</a>
     </div>
     <form class="admin-filter-form" method="get" action="/Admin/Notes">
         <input name="q" value="@ViewBag.Query" placeholder="Search title" aria-label="Search title" />
@@ -42,9 +42,21 @@
                         <span class="note-review-status">
                             @(note.IsPublished ? "Published" : note.IsVerified ? "Verified - unpublished" : "Needs verification")
                         </span>
+                        @if (note.Attachments.Count > 0)
+                        {
+                            <div class="submission-file-links">
+                                @foreach (var file in note.Attachments.OrderBy(x => x.SortOrder))
+                                {
+                                    <a href="/Admin/Notes/@note.Id/Files/@file.Id" target="_blank" rel="noopener">@file.OriginalFileName</a>
+                                }
+                            </div>
+                        }
+                        else if (!string.IsNullOrWhiteSpace(note.PrivatePdfPath))
+                        {
+                            <a href="/Admin/Notes/@note.Id/Preview" target="_blank" rel="noopener">Review legacy PDF</a>
+                        }
                     </div>
                     <div class="note-review-actions">
-                        <a href="/Admin/Notes/@note.Id/Preview" target="_blank" rel="noopener">Review PDF</a>
                         <a href="/Admin/Notes/@note.Id/Edit">Edit note</a>
                         <form method="post" action="/Admin/Notes/@note.Id/Delete" data-delete-confirm="Permanently delete this note? Notes with purchase history cannot be deleted.">
                             @Html.AntiForgeryToken()

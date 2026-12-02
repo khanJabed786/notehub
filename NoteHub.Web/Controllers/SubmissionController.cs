@@ -6,6 +6,7 @@ using NoteHub.Core.Entities;
 using NoteHub.Infrastructure.Data;
 using NoteHub.Infrastructure.Services;
 using NoteHub.Web.ViewModels;
+using NoteHub.Web.Services;
 using Npgsql;
 
 namespace NoteHub.Web.Controllers;
@@ -13,8 +14,8 @@ namespace NoteHub.Web.Controllers;
 [Route("Submit")]
 public sealed class SubmissionController(
     NoteHubDbContext db,
-    IPdfStorageService storage,
-    SubjectResolutionService subjectResolver) : Controller
+    SubjectResolutionService subjectResolver,
+    NoteFileUploadProcessor fileProcessor) : Controller
 {
     [HttpGet]
     public async Task<IActionResult> Index(CancellationToken cancellationToken)
@@ -37,16 +38,16 @@ public sealed class SubmissionController(
     [HttpPost]
     [ValidateAntiForgeryToken]
     [EnableRateLimiting("admin-login")]
-    [RequestSizeLimit(30 * 1024 * 1024)]
+    [RequestSizeLimit(90 * 1024 * 1024)]
     public async Task<IActionResult> Index(SubmissionViewModel model, CancellationToken cancellationToken)
     {
         if (!model.CopyrightConfirmed || !model.TermsAccepted)
         {
             ModelState.AddModelError("", "You must confirm copyright ownership and accept the terms.");
         }
-        if (model.Pdf is null)
+        if (model.Files.Count == 0)
         {
-            ModelState.AddModelError("Pdf", "A PDF file is required.");
+            ModelState.AddModelError(nameof(model.Files), "Choose at least one PDF, image, or Office document.");
         }
         if (!ModelState.IsValid)
         {
@@ -66,18 +67,19 @@ public sealed class SubmissionController(
             return View(model);
         }
 
-        var validation = await storage.ValidateAndStoreAsync(model.Pdf!, true, cancellationToken);
-        if (!validation.IsValid)
+        var files = await fileProcessor.ProcessAsync(model.Files, true, cancellationToken);
+        if (!files.IsValid)
         {
             if (resolvedSubject.IsNew)
             {
                 db.Subjects.Remove(resolvedSubject.Subject);
             }
-            ModelState.AddModelError("Pdf", validation.Error ?? "PDF validation failed.");
+            ModelState.AddModelError(nameof(model.Files), files.Error ?? "File validation failed.");
             await LoadSubmissionOptionsAsync(cancellationToken);
             return View(model);
         }
 
+        var primaryPdf = files.Files.FirstOrDefault(x => x.IsPrimaryPdf);
         var statusToken = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
         var tokenHash = Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(statusToken))).ToLowerInvariant();
         var submission = new AnonymousSubmission
@@ -92,17 +94,36 @@ public sealed class SubmissionController(
             SemesterId = model.SemesterId,
             SubjectId = resolvedSubject.Subject.Id,
             Description = model.Description?.Trim(),
-            QuarantinePdfPath = validation.StoredPath!,
-            OriginalFileName = model.Pdf!.FileName,
-            Sha256 = validation.Sha256!,
-            PdfSizeBytes = model.Pdf.Length,
+            QuarantinePdfPath = primaryPdf?.StoredPath,
+            OriginalFileName = primaryPdf?.OriginalFileName,
+            Sha256 = primaryPdf?.Sha256,
+            PdfSizeBytes = primaryPdf?.SizeBytes ?? 0,
             Status = SubmissionStatus.Pending,
             CopyrightConfirmed = model.CopyrightConfirmed,
             TermsAccepted = model.TermsAccepted,
             CreatedAtUtc = DateTime.UtcNow
         };
+        submission.Attachments = files.Files.Select(file => new AnonymousSubmissionAttachment
+        {
+            Id = Guid.NewGuid(),
+            OriginalFileName = file.OriginalFileName,
+            ContentType = file.ContentType,
+            StoredPath = file.StoredPath,
+            Sha256 = file.Sha256,
+            SizeBytes = file.SizeBytes,
+            SortOrder = file.SortOrder,
+            IsPrimaryPdf = file.IsPrimaryPdf
+        }).ToList();
         db.AnonymousSubmissions.Add(submission);
-        await db.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException)
+        {
+            await fileProcessor.DeletePreparedFilesAsync(files.Files, CancellationToken.None);
+            throw;
+        }
 
         ViewBag.ReferenceNumber = submission.ReferenceNumber;
         ViewBag.StatusToken = statusToken;

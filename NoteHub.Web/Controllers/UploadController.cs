@@ -7,6 +7,7 @@ using NoteHub.Core.Entities;
 using NoteHub.Infrastructure.Data;
 using NoteHub.Infrastructure.Services;
 using NoteHub.Web.ViewModels;
+using NoteHub.Web.Services;
 
 namespace NoteHub.Web.Controllers;
 
@@ -16,7 +17,8 @@ public sealed class UploadController(
     NoteHubDbContext db,
     IPdfStorageService storage,
     IAuditLogService auditLogs,
-    SubjectResolutionService subjectResolver) : Controller
+    SubjectResolutionService subjectResolver,
+    NoteFileUploadProcessor fileProcessor) : Controller
 {
     [HttpGet("Upload")]
     public async Task<IActionResult> Upload(CancellationToken cancellationToken)
@@ -30,10 +32,14 @@ public sealed class UploadController(
 
     [HttpPost("Upload")]
     [ValidateAntiForgeryToken]
-    [RequestSizeLimit(30 * 1024 * 1024)]
+    [RequestSizeLimit(90 * 1024 * 1024)]
     public async Task<IActionResult> Upload(AdminUploadViewModel model, CancellationToken cancellationToken)
     {
-        if (!ModelState.IsValid || model.Pdf is null)
+        if (model.Files.Count == 0)
+        {
+            ModelState.AddModelError(nameof(model.Files), "Choose at least one PDF, image, or Office document.");
+        }
+        if (!ModelState.IsValid)
         {
             ViewData["Title"] = "Single Upload";
             ViewBag.Branches = await db.Branches.AsNoTracking().Where(x => x.IsActive).ToListAsync(cancellationToken);
@@ -51,19 +57,20 @@ public sealed class UploadController(
             return View(model);
         }
 
-        var validation = await storage.ValidateAndStoreAsync(model.Pdf, false, cancellationToken);
-        if (!validation.IsValid)
+        var files = await fileProcessor.ProcessAsync(model.Files, false, cancellationToken);
+        if (!files.IsValid)
         {
             if (resolvedSubject.IsNew)
             {
                 db.Subjects.Remove(resolvedSubject.Subject);
             }
-            ModelState.AddModelError("Pdf", validation.Error ?? "PDF validation failed.");
+            ModelState.AddModelError(nameof(model.Files), files.Error ?? "File validation failed.");
             ViewData["Title"] = "Single Upload";
             await LoadUploadOptionsAsync(cancellationToken);
             return View(model);
         }
 
+        var primaryPdf = files.Files.FirstOrDefault(x => x.IsPrimaryPdf);
         var now = DateTime.UtcNow;
         var note = new Note
         {
@@ -77,17 +84,36 @@ public sealed class UploadController(
             IsPublished = false,
             IsVerified = false,
             IsDownloadable = model.IsDownloadable,
-            PrivatePdfPath = validation.StoredPath,
-            Sha256 = validation.Sha256,
-            PdfSizeBytes = model.Pdf.Length,
+            PrivatePdfPath = primaryPdf?.StoredPath,
+            Sha256 = primaryPdf?.Sha256,
+            PdfSizeBytes = primaryPdf?.SizeBytes ?? 0,
             CreatedAtUtc = now,
             UpdatedAtUtc = now
         };
+        note.Attachments = files.Files.Select(file => new NoteAttachment
+        {
+            Id = Guid.NewGuid(),
+            OriginalFileName = file.OriginalFileName,
+            ContentType = file.ContentType,
+            StoredPath = file.StoredPath,
+            Sha256 = file.Sha256,
+            SizeBytes = file.SizeBytes,
+            SortOrder = file.SortOrder,
+            IsPrimaryPdf = file.IsPrimaryPdf
+        }).ToList();
         db.Notes.Add(note);
-        await db.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException)
+        {
+            await fileProcessor.DeletePreparedFilesAsync(files.Files, CancellationToken.None);
+            throw;
+        }
         await auditLogs.WriteAsync("NoteUploaded", User.Identity?.Name, "Note", note.Id.ToString(), note.Title,
             HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown");
-        TempData["StatusMessage"] = "PDF uploaded to the verification queue. It is not public until an administrator reviews it.";
+        TempData["StatusMessage"] = "Files uploaded to the verification queue. They are private until an administrator reviews them.";
         return Redirect("/Admin/Notes?state=pending");
     }
 
@@ -97,6 +123,7 @@ public sealed class UploadController(
         ViewData["Title"] = "Public Submissions";
         var items = await db.AnonymousSubmissions.AsNoTracking()
             .Include(x => x.Branch).Include(x => x.Semester).Include(x => x.Subject)
+            .Include(x => x.Attachments)
             .OrderByDescending(x => x.CreatedAtUtc)
             .Take(200)
             .ToListAsync(cancellationToken);
@@ -122,14 +149,72 @@ public sealed class UploadController(
         return File(await storage.OpenReadAsync(submission.QuarantinePdfPath, cancellationToken), "application/pdf");
     }
 
+    [HttpGet("Submissions/{id:guid}/Files/{attachmentId:guid}")]
+    public async Task<IActionResult> OpenSubmissionFile(
+        Guid id,
+        Guid attachmentId,
+        bool download = false,
+        CancellationToken cancellationToken = default)
+    {
+        var attachment = await db.AnonymousSubmissionAttachments.AsNoTracking()
+            .FirstOrDefaultAsync(x => x.Id == attachmentId && x.SubmissionId == id, cancellationToken);
+        if (attachment is null || !await storage.ExistsAsync(attachment.StoredPath, cancellationToken))
+        {
+            return NotFound();
+        }
+
+        Response.Headers["Cache-Control"] = "private, no-store";
+        Response.Headers["X-Content-Type-Options"] = "nosniff";
+        if (download || !UploadFileFormatValidator.IsInlinePreviewAllowed(attachment.ContentType))
+        {
+            return File(
+                await storage.OpenReadAsync(attachment.StoredPath, cancellationToken),
+                attachment.ContentType,
+                attachment.OriginalFileName);
+        }
+
+        Response.Headers["Content-Disposition"] = "inline";
+        return File(await storage.OpenReadAsync(attachment.StoredPath, cancellationToken), attachment.ContentType);
+    }
+
     [HttpPost("Submissions/{id}/Approve")]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> ApproveSubmission(Guid id, CancellationToken cancellationToken)
     {
-        var submission = await db.AnonymousSubmissions.FindAsync([id], cancellationToken);
-        if (submission is null || submission.Status != SubmissionStatus.Pending)
+        var submission = await db.AnonymousSubmissions
+            .Include(x => x.Attachments)
+            .FirstOrDefaultAsync(x => x.Id == id && x.Status == SubmissionStatus.Pending, cancellationToken);
+        if (submission is null)
         {
             return NotFound();
+        }
+        var submittedFiles = submission.Attachments.OrderBy(x => x.SortOrder).ToList();
+        if (submittedFiles.Count == 0 && !string.IsNullOrWhiteSpace(submission.QuarantinePdfPath))
+        {
+            submittedFiles.Add(new AnonymousSubmissionAttachment
+            {
+                Id = Guid.NewGuid(),
+                SubmissionId = submission.Id,
+                OriginalFileName = submission.OriginalFileName ?? "submission.pdf",
+                ContentType = "application/pdf",
+                StoredPath = submission.QuarantinePdfPath,
+                Sha256 = submission.Sha256 ?? "",
+                SizeBytes = submission.PdfSizeBytes,
+                IsPrimaryPdf = true
+            });
+        }
+        if (submittedFiles.Count == 0)
+        {
+            TempData["ErrorMessage"] = "Cannot approve: this submission has no files.";
+            return RedirectToAction(nameof(Submissions));
+        }
+        foreach (var file in submittedFiles)
+        {
+            if (!await storage.ExistsAsync(file.StoredPath, cancellationToken))
+            {
+                TempData["ErrorMessage"] = $"Cannot approve: {file.OriginalFileName} is missing from storage.";
+                return RedirectToAction(nameof(Submissions));
+            }
         }
 
         var now = DateTime.UtcNow;
@@ -145,12 +230,23 @@ public sealed class UploadController(
             IsPublished = true,
             IsVerified = true,
             IsDownloadable = true,
-            PrivatePdfPath = submission.QuarantinePdfPath,
-            Sha256 = submission.Sha256,
-            PdfSizeBytes = submission.PdfSizeBytes,
+            PrivatePdfPath = submittedFiles.FirstOrDefault(x => x.IsPrimaryPdf)?.StoredPath,
+            Sha256 = submittedFiles.FirstOrDefault(x => x.IsPrimaryPdf)?.Sha256,
+            PdfSizeBytes = submittedFiles.FirstOrDefault(x => x.IsPrimaryPdf)?.SizeBytes ?? 0,
             CreatedAtUtc = now,
             UpdatedAtUtc = now
         };
+        note.Attachments = submittedFiles.Select(file => new NoteAttachment
+        {
+            Id = Guid.NewGuid(),
+            OriginalFileName = file.OriginalFileName,
+            ContentType = file.ContentType,
+            StoredPath = file.StoredPath,
+            Sha256 = file.Sha256,
+            SizeBytes = file.SizeBytes,
+            SortOrder = file.SortOrder,
+            IsPrimaryPdf = file.IsPrimaryPdf
+        }).ToList();
         db.Notes.Add(note);
         submission.Status = SubmissionStatus.Approved;
         submission.ReviewedAtUtc = now;

@@ -14,9 +14,11 @@ public sealed class NoteHubDbContext(DbContextOptions<NoteHubDbContext> options)
     public DbSet<Semester> Semesters => Set<Semester>();
     public DbSet<Subject> Subjects => Set<Subject>();
     public DbSet<Note> Notes => Set<Note>();
+    public DbSet<NoteAttachment> NoteAttachments => Set<NoteAttachment>();
     public DbSet<AdminUser> AdminUsers => Set<AdminUser>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<AnonymousSubmission> AnonymousSubmissions => Set<AnonymousSubmission>();
+    public DbSet<AnonymousSubmissionAttachment> AnonymousSubmissionAttachments => Set<AnonymousSubmissionAttachment>();
     public DbSet<UploadBatch> UploadBatches => Set<UploadBatch>();
     public DbSet<UploadBatchItem> UploadBatchItems => Set<UploadBatchItem>();
     public DbSet<ReadingSession> ReadingSessions => Set<ReadingSession>();
