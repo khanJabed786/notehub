@@ -593,6 +593,35 @@ public sealed class PaymentController(
         return NotFound();
     }
 
+    [HttpGet("download-access/{purchaseId:guid}/files/{attachmentId:guid}")]
+    public async Task<IActionResult> DownloadAccessAttachmentFile(
+        Guid purchaseId,
+        Guid attachmentId,
+        CancellationToken cancellationToken)
+    {
+        var noteId = await db.DownloadEntitlements.AsNoTracking()
+            .Where(x =>
+                x.PurchaseId == purchaseId &&
+                x.Purchase.Status == PurchaseStatus.Paid &&
+                !x.Revoked &&
+                x.ExpiresAtUtc > DateTime.UtcNow)
+            .Select(x => (Guid?)x.NoteId)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (!noteId.HasValue)
+        {
+            return NotFound();
+        }
+
+        var attachment = await db.NoteAttachments.AsNoTracking()
+            .FirstOrDefaultAsync(x => x.NoteId == noteId.Value && x.Id == attachmentId, cancellationToken);
+        if (attachment is null || !await pdfStorage.ExistsAsync(attachment.StoredPath, cancellationToken))
+        {
+            return NotFound();
+        }
+
+        return await SendAttachmentDownloadAsync(attachment, noteId.Value, purchaseId, cancellationToken);
+    }
+
     [HttpGet("package-access/{purchaseId:guid}")]
     public async Task<IActionResult> PackageAccessPage(Guid purchaseId, CancellationToken cancellationToken)
     {
