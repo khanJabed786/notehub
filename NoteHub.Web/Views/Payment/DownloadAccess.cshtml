@@ -7,7 +7,7 @@
     <section class="submission-form">
         <p class="eyebrow">Payment confirmed</p>
         <h1>@note.Title</h1>
-        <p>Your download access expires at @(((DateTime)ViewBag.ExpiresAt).ToString("yyyy-MM-dd HH:mm 'UTC'")).</p>
+        <p>Your download access expires at @IndiaTime.ToIndiaTime((DateTime)ViewBag.ExpiresAt).ToString("dd MMM yyyy, hh:mm tt 'IST'").</p>
         @if (note.Attachments.Count > 0)
         {
             <div class="attachment-download-list">

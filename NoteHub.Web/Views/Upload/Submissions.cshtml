@@ -18,7 +18,7 @@
                 <article class="submission-row">
                     <div>
                         <strong>@submission.Title</strong>
-                        <span>@submission.ReferenceNumber · @submission.Status · @submission.CreatedAtUtc.ToLocalTime().ToString("dd MMM yyyy")</span>
+                        <span>@submission.ReferenceNumber · @submission.Status · @IndiaTime.ToIndiaTime(submission.CreatedAtUtc).ToString("dd MMM yyyy 'IST'")</span>
                         <small>@submission.Branch.Name · Semester @submission.Semester.Number · @submission.Subject.Name</small>
                         <div class="submission-file-links">
                             @foreach (var file in submission.Attachments.OrderBy(x => x.SortOrder))

@@ -24,7 +24,7 @@
                     <div class="admin-panel-heading">
                         <div>
                             <span class="status-badge @item.Status.ToLowerInvariant()">@item.Status</span>
-                            <span class="tag">@item.Category · @item.CreatedAtUtc.ToLocalTime().ToString("dd MMM yyyy, HH:mm")</span>
+                            <span class="tag">@item.Category · @IndiaTime.ToIndiaTime(item.CreatedAtUtc).ToString("dd MMM yyyy, hh:mm tt 'IST'")</span>
                         </div>
                         <a href="mailto:@item.Email?subject=@subject&amp;body=@body">Reply by email</a>
                     </div>

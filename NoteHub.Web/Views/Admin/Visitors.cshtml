@@ -20,13 +20,13 @@
     else
     {
         <div class="visitor-table">
-            <div class="visitor-table-heading"><strong>Visitor reference</strong><strong>Page</strong><strong>Visited (UTC)</strong></div>
+            <div class="visitor-table-heading"><strong>Visitor reference</strong><strong>Page</strong><strong>Visited (IST)</strong></div>
             @foreach (var visit in visits)
             {
                 <div>
                     <code>@visit.VisitorIdHash[..12]</code>
                     <span>@visit.Path</span>
-                    <time>@visit.VisitedAtUtc.ToString("yyyy-MM-dd HH:mm:ss")</time>
+                    <time>@IndiaTime.ToIndiaTime(visit.VisitedAtUtc).ToString("dd MMM yyyy, hh:mm:ss tt 'IST'")</time>
                 </div>
             }
         </div>

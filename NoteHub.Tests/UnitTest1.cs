@@ -7,11 +7,20 @@ using CloudinaryAccount = CloudinaryDotNet.Account;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using NoteHub.Infrastructure.Services;
+using NoteHub.Web;
 
 namespace NoteHub.Tests;
 
 public class RazorpayAndPolicyTests
 {
+    [Fact]
+    public void UtcTimestampsAreDisplayedInIndiaStandardTime()
+    {
+        var utc = new DateTime(2026, 12, 2, 14, 30, 0, DateTimeKind.Utc);
+
+        Assert.Equal(new DateTime(2026, 12, 2, 20, 0, 0), IndiaTime.ToIndiaTime(utc));
+    }
+
     [Fact]
     public void CloudinaryPrivateRawDownloadUsesExpiringSignedApiUrl()
     {

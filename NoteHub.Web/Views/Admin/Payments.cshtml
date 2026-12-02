@@ -64,7 +64,7 @@
                 @foreach (var purchase in Model.PendingUpiPurchases)
                 {
                     <tr>
-                        <td>@purchase.CreatedAtUtc.ToLocalTime().ToString("dd MMM yyyy, HH:mm")</td>
+                        <td>@IndiaTime.ToIndiaTime(purchase.CreatedAtUtc).ToString("dd MMM yyyy, hh:mm tt 'IST'")</td>
                         <td>@purchase.Note?.Title</td>
                         <td>
                             <form method="post" action="/Admin/Payments/@purchase.Id/SaveUpiBuyerEmail">
@@ -128,7 +128,7 @@
                 {
                     var item = purchase.Note?.Title ?? purchase.Package?.Title ?? "Unknown item";
                     <tr>
-                        <td>@purchase.CreatedAtUtc.ToLocalTime().ToString("dd MMM yyyy, HH:mm")</td>
+                        <td>@IndiaTime.ToIndiaTime(purchase.CreatedAtUtc).ToString("dd MMM yyyy, hh:mm tt 'IST'")</td>
                         <td>@item</td>
                         <td>@purchase.PaymentMethod</td>
                         <td>@(purchase.BuyerEmail ?? "—")</td>
@@ -169,7 +169,7 @@
                 @foreach (var transaction in Model.RecentTransactions)
                 {
                     <tr>
-                        <td>@transaction.ProcessedAtUtc.ToLocalTime().ToString("dd MMM yyyy, HH:mm")</td>
+                        <td>@IndiaTime.ToIndiaTime(transaction.ProcessedAtUtc).ToString("dd MMM yyyy, hh:mm tt 'IST'")</td>
                         <td>@transaction.EventType</td>
                         <td>@transaction.Purchase.RazorpayOrderId</td>
                         <td>@(transaction.SignatureValid ? "Verified" : "Rejected")</td>

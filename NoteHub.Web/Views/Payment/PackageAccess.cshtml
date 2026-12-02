@@ -7,7 +7,7 @@
         <p class="eyebrow">Payment confirmed</p>
         <h1>@Model.Package.Title</h1>
         <p>@Model.Package.Branch.Name · @Model.Package.Semester.Name</p>
-        <p>Downloads are available until @Model.ExpiresAtUtc.ToLocalTime().ToString("dd MMM yyyy, HH:mm").</p>
+        <p>Downloads are available until @IndiaTime.ToIndiaTime(Model.ExpiresAtUtc).ToString("dd MMM yyyy, hh:mm tt 'IST'").</p>
     </header>
     @if (Model.Package.PackageNotes.Count == 0)
     {

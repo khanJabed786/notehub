@@ -57,7 +57,7 @@ public sealed class SmtpPurchaseEmailSender(
 
         var downloadUrl = new Uri(
             new Uri(settings.PublicBaseUrl),
-            $"/payment/download-access/{purchaseId:D}");
+            $"/payment/download-access/{purchaseId:D}/file");
         var statusUrl = new Uri(new Uri(settings.PublicBaseUrl), $"/payment/upi-status/{purchaseId:D}");
         var safeTitle = noteTitle.Replace('\r', ' ').Replace('\n', ' ').Trim();
         return await SendAsync(

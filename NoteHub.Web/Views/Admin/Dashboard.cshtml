@@ -36,7 +36,7 @@
                 <div>
                     <strong>@log.Action</strong>
                     <span>@log.Actor</span>
-                    <time>@log.CreatedAtUtc.ToLocalTime().ToString("dd MMM yyyy, HH:mm")</time>
+                    <time>@IndiaTime.ToIndiaTime(log.CreatedAtUtc).ToString("dd MMM yyyy, hh:mm tt 'IST'")</time>
                 </div>
             }
         </div>
