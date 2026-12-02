@@ -3,11 +3,24 @@
     Layout = "_Layout";
 }
 <main class="catalog-shell">
-    <section class="submission-form">
+    <section class="submission-form"
+             data-status-url="/payment/upi-status/@Model.Id/check"
+             data-download-url="/payment/download-access/@Model.Id">
         <p class="eyebrow">UPI payment submitted</p>
         <h1>@Model.Note?.Title</h1>
+        <h2>Awaiting admin verification</h2>
         <p>Your payment reference <strong>@Model.PaymentReference</strong> is awaiting admin verification.</p>
-        <p>Keep this page address so you can check again. It will open your download when the payment is approved.</p>
+        @if (ViewBag.SubmissionNotice is string notice)
+        {
+            <p class="gateway-status @(ViewBag.SubmissionEmailSent ? "ready" : "missing")" role="status">@notice</p>
+        }
+        <p>Save this private tracking link to check again later. This page checks for approval automatically and opens your download once approved.</p>
+        <p><a id="upi-tracking-link" href="/payment/upi-status/@Model.Id">/payment/upi-status/@Model.Id</a></p>
+        <button type="button" id="copy-upi-tracking-link" data-url="/payment/upi-status/@Model.Id">Copy tracking link</button>
+        <p id="upi-status-message" class="muted" role="status" aria-live="polite">Checking for approval automatically...</p>
         <a class="primary-action" href="/payment/upi-status/@Model.Id">Check payment status</a>
     </section>
 </main>
+@section Scripts {
+    <script src="~/js/upi-status.js" asp-append-version="true"></script>
+}

@@ -184,6 +184,7 @@ a { color: var(--secondary); text-decoration: none; }
   .ad-setting-form button { justify-self:start; border:0; border-radius:8px; background:var(--secondary); color:#fff; font-weight:700; padding:10px 18px; }
   .admin-table-wrap { overflow-x:auto; }
   .admin-table { width:100%; border-collapse:collapse; text-align:left; }
+  .upi-review-table { min-width:980px; }
   .admin-table th, .admin-table td { border-bottom:1px solid #e2e8f0; padding:12px 10px; vertical-align:top; }
   .admin-table th { color:#475569; font-size:13px; }
   .admin-table td { color:var(--text); font-size:14px; }

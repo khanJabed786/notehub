@@ -57,6 +57,7 @@ public sealed class AdminPaymentsViewModel
     public decimal PaidTotal { get; init; }
     public bool RazorpayKeysConfigured { get; init; }
     public bool WebhookSecretConfigured { get; init; }
+    public bool EmailNotificationsConfigured { get; init; }
     public string UpiId { get; init; } = "";
     public string? UpiQrImagePath { get; init; }
     public string FeeType { get; init; } = "fixed";

@@ -41,6 +41,7 @@ public sealed class PurchaseConfiguration : IEntityTypeConfiguration<Purchase>
         builder.Property(x => x.Currency).HasMaxLength(3).IsRequired();
         builder.Property(x => x.PaymentMethod).HasMaxLength(20).HasDefaultValue("Razorpay").IsRequired();
         builder.Property(x => x.PaymentReference).HasMaxLength(100);
+        builder.Property(x => x.BuyerEmail).HasMaxLength(254);
         builder.Property(x => x.BuyerTokenHash).HasMaxLength(64).IsRequired();
         builder.Property(x => x.RazorpayOrderId).HasMaxLength(100).IsRequired();
         builder.HasIndex(x => x.RazorpayOrderId).IsUnique();

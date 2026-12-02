@@ -17,6 +17,14 @@
     { <div class="admin-alert error">@error</div> }
     <h2>Payment settings</h2>
     <p>UPI payments are kept pending until an administrator checks the transaction reference and approves it. The Razorpay platform fee applies only to individual note downloads paid through Razorpay.</p>
+    @if (Model.EmailNotificationsConfigured)
+    {
+        <p class="gateway-status ready">Buyer download emails are configured and will be sent after UPI approval.</p>
+    }
+    else
+    {
+        <p class="gateway-status missing">Buyer email delivery is not configured. Add the SMTP environment variables described in DEPLOYMENT.md; buyers can still download from their payment status page after approval.</p>
+    }
     <form method="post" action="/Admin/Payments/Settings" enctype="multipart/form-data" class="password-panel">
         @Html.AntiForgeryToken()
         <label for="UpiId">UPI ID (leave blank to disable UPI)</label>
@@ -40,7 +48,7 @@
     </form>
 </section>
 
-<section class="admin-panel">
+<section class="admin-panel" id="upi-review">
     <h2>UPI payments awaiting verification</h2>
     @if (Model.PendingUpiPurchases.Count == 0)
     {
@@ -49,14 +57,21 @@
     else
     {
         <div class="admin-table-wrap">
-            <table class="admin-table">
-                <thead><tr><th>Date</th><th>Note</th><th>Amount</th><th>Transaction reference</th><th>Action</th></tr></thead>
+            <table class="admin-table upi-review-table">
+                <thead><tr><th>Date</th><th>Note</th><th>Buyer email</th><th>Amount</th><th>Transaction reference</th><th>Action</th></tr></thead>
                 <tbody>
                 @foreach (var purchase in Model.PendingUpiPurchases)
                 {
                     <tr>
                         <td>@purchase.CreatedAtUtc.ToLocalTime().ToString("dd MMM yyyy, HH:mm")</td>
                         <td>@purchase.Note?.Title</td>
+                        <td>
+                            <form method="post" action="/Admin/Payments/@purchase.Id/SaveUpiBuyerEmail">
+                                @Html.AntiForgeryToken()
+                                <input name="buyerEmail" type="email" value="@purchase.BuyerEmail" maxlength="254" required autocomplete="email" aria-label="Buyer email for @purchase.Note?.Title" />
+                                <button type="submit">Save email</button>
+                            </form>
+                        </td>
                         <td>₹@purchase.Amount.ToString("0.00")</td>
                         <td>@purchase.PaymentReference</td>
                         <td>
@@ -105,7 +120,7 @@
         <div class="admin-table-wrap">
             <table class="admin-table">
                 <thead>
-                    <tr><th>Date</th><th>Item</th><th>Method</th><th>Order / reference</th><th>Amount</th><th>Status</th></tr>
+                    <tr><th>Date</th><th>Item</th><th>Method</th><th>Buyer email</th><th>Order / reference</th><th>Amount</th><th>Status</th><th>Action</th></tr>
                 </thead>
                 <tbody>
                 @foreach (var purchase in Model.RecentPurchases)
@@ -115,9 +130,19 @@
                         <td>@purchase.CreatedAtUtc.ToLocalTime().ToString("dd MMM yyyy, HH:mm")</td>
                         <td>@item</td>
                         <td>@purchase.PaymentMethod</td>
+                        <td>@(purchase.BuyerEmail ?? "—")</td>
                         <td>@(purchase.PaymentReference ?? purchase.RazorpayOrderId)</td>
                         <td>@purchase.Currency @purchase.Amount.ToString("0.00")</td>
                         <td><span class="status-badge @purchase.Status.ToString().ToLowerInvariant()">@purchase.Status</span></td>
+                        <td>
+                            @if (purchase.PaymentMethod == "UPI" && purchase.Status == NoteHub.Core.Entities.PurchaseStatus.Paid && !string.IsNullOrWhiteSpace(purchase.BuyerEmail))
+                            {
+                                <form method="post" action="/Admin/Payments/@purchase.Id/ResendUpiEmail">
+                                    @Html.AntiForgeryToken()
+                                    <button type="submit">Resend download email</button>
+                                </form>
+                            }
+                        </td>
                     </tr>
                 }
                 </tbody>

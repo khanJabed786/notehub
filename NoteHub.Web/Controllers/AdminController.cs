@@ -11,6 +11,7 @@ using NoteHub.Core.Entities;
 using NoteHub.Infrastructure.Data;
 using NoteHub.Infrastructure.Services;
 using NoteHub.Web.ViewModels;
+using NoteHub.Web.Services;
 
 namespace NoteHub.Web.Controllers;
 
@@ -22,7 +23,8 @@ public sealed class AdminController(
     NoteHubDbContext db,
     IAuditLogService auditLogs,
     IWebHostEnvironment environment,
-    IConfiguration configuration) : Controller
+    IConfiguration configuration,
+    IPurchaseEmailSender emailSender) : Controller
 {
     private static readonly HashSet<string> AdPlacements =
     [
@@ -42,6 +44,8 @@ public sealed class AdminController(
     {
         ViewBag.TotalNotes = await db.Notes.CountAsync(cancellationToken);
         ViewBag.PublishedNotes = await db.Notes.CountAsync(x => x.IsPublished, cancellationToken);
+        ViewBag.PendingUpiPayments = await db.Purchases.CountAsync(
+            x => x.PaymentMethod == "UPI" && x.Status == PurchaseStatus.Pending, cancellationToken);
         ViewBag.PendingSubmissions = await db.AnonymousSubmissions.CountAsync(x => x.Status == SubmissionStatus.Pending, cancellationToken);
         ViewBag.RejectedSubmissions = await db.AnonymousSubmissions.CountAsync(x => x.Status == SubmissionStatus.Rejected, cancellationToken);
         ViewBag.TotalPurchases = await db.Purchases.CountAsync(x => x.Status == PurchaseStatus.Paid, cancellationToken);
@@ -368,6 +372,7 @@ public sealed class AdminController(
                 !string.IsNullOrWhiteSpace(configuration["Razorpay:KeyId"]) &&
                 !string.IsNullOrWhiteSpace(configuration["Razorpay:KeySecret"]),
             WebhookSecretConfigured = !string.IsNullOrWhiteSpace(configuration["Razorpay:WebhookSecret"]),
+            EmailNotificationsConfigured = emailSender.IsConfigured,
             UpiId = settings.GetValueOrDefault("Payment:UpiId") ?? "",
             UpiQrImagePath = settings.GetValueOrDefault("Payment:UpiQrImagePath"),
             FeeType = settings.GetValueOrDefault("Payment:FeeType") == "percentage" ? "percentage" : "fixed",

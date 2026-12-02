@@ -9,6 +9,9 @@
 - `Razorpay__KeyId` (only when enabling Razorpay)
 - `Razorpay__KeySecret` (only when enabling Razorpay)
 - `Razorpay__WebhookSecret` (only when enabling Razorpay)
+- `Site__PublicBaseUrl=https://notehubmu.vercel.app` (used to create email links)
+- `Email__SmtpHost`, `Email__SmtpPort`, `Email__FromAddress`, and `Email__FromName`
+- `Email__SmtpUser` and `Email__SmtpPassword` when your mail provider requires authentication
 - Real AdSense values only after account approval
 
 Use environment variables in production. Never commit `.env`, secrets, private PDFs, or certificates.
@@ -27,6 +30,9 @@ Add these environment variables to Vercel's Production environment before deploy
 - Razorpay settings only after merchant credentials are ready
 
 Vercel environment variable changes require a new deployment. Never paste secrets into GitHub, a Dockerfile, or a public issue.
+UPI buyers receive a private tracking link after submitting a payment reference; the download link is sent only after an administrator approves the payment. Configure SMTP before enabling the flow; an admin can resend a download email from Admin → Payments if delivery fails. For older pending purchases without a saved email, enter the buyer's email in the UPI review queue before approval. Direct UPI transfers remain manually verified because returning from a UPI app or entering a UTR is not proof of payment. Use a configured payment gateway such as Razorpay for verified automatic confirmation.
+
+For SMTP, use your mail provider's SMTP host, TLS port (commonly `587`), sender address, and credentials. If using Gmail, use an App Password rather than your regular account password. Set `Email__SmtpHost`, `Email__SmtpPort`, `Email__FromAddress`, `Email__FromName`, `Email__SmtpUser`, and `Email__SmtpPassword` in Vercel's Production environment. `Email__SmtpUser` and `Email__SmtpPassword` must either both be set or both be empty. `Site__PublicBaseUrl` must be the public HTTPS site URL. The app emails a private tracking link when a UPI reference is submitted and a download link after admin approval. The buyer should keep the tracking link; it continues to show the approved download page after approval.
 
 ## Database
 

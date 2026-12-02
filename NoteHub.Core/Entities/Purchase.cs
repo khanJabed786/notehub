@@ -20,6 +20,7 @@ public sealed class Purchase
     public string Currency { get; set; } = "INR";
     public string PaymentMethod { get; set; } = "Razorpay";
     public string? PaymentReference { get; set; }
+    public string? BuyerEmail { get; set; }
     public required string BuyerTokenHash { get; set; }
     public required string RazorpayOrderId { get; set; }
     public string? RazorpayPaymentId { get; set; }

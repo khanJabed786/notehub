@@ -25,9 +25,11 @@
         <form method="post" action="/payment/upi/submit/@ViewBag.NoteId">
             @Html.AntiForgeryToken()
             <div asp-validation-summary="All" class="validation-summary"></div>
+            <label for="buyerEmail">Email address for your download link</label>
+            <input id="buyerEmail" name="buyerEmail" type="email" value="@ViewBag.BuyerEmail" maxlength="254" required autocomplete="email" />
             <label for="paymentReference">UPI transaction reference / UTR</label>
             <input id="paymentReference" name="paymentReference" value="@ViewBag.PaymentReference" minlength="6" maxlength="100" required autocomplete="off" />
-            <p class="muted">After paying, submit the reference shown by your UPI app. Your download unlocks after an admin checks and approves the payment. Do not enter your UPI PIN or OTP here.</p>
+            <p class="muted">After paying, submit the reference shown by your UPI app. Your download unlocks after an admin checks and approves the payment; an email will be sent if email delivery is configured. Do not enter your UPI PIN or OTP here.</p>
             <button type="submit">Submit payment reference</button>
         </form>
     </section>

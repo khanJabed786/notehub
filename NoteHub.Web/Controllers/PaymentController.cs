@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Globalization;
+using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -9,6 +10,7 @@ using Microsoft.Extensions.Caching.Memory;
 using NoteHub.Core.Entities;
 using NoteHub.Infrastructure.Data;
 using NoteHub.Infrastructure.Services;
+using NoteHub.Web.Services;
 
 namespace NoteHub.Web.Controllers;
 
@@ -19,7 +21,8 @@ public sealed class PaymentController(
     IConfiguration configuration,
     IMemoryCache cache,
     IPdfStorageService pdfStorage,
-    IAuditLogService auditLogs) : Controller
+    IAuditLogService auditLogs,
+    IPurchaseEmailSender emailSender) : Controller
 {
     [HttpPost("download/{noteId:guid}")]
     [ValidateAntiForgeryToken]
@@ -150,6 +153,7 @@ public sealed class PaymentController(
     public async Task<IActionResult> SubmitUpiPayment(
         Guid noteId,
         string? paymentReference,
+        string? buyerEmail,
         CancellationToken cancellationToken)
     {
         var note = await db.Notes.AsNoTracking().FirstOrDefaultAsync(
@@ -167,15 +171,22 @@ public sealed class PaymentController(
             return BadRequest("UPI payments are not configured.");
         }
         var reference = paymentReference?.Trim().ToUpperInvariant() ?? "";
+        buyerEmail = buyerEmail?.Trim();
+        if (buyerEmail is null || buyerEmail.Length > 254 ||
+            !new EmailAddressAttribute().IsValid(buyerEmail))
+        {
+            ModelState.AddModelError(nameof(buyerEmail), "Enter a valid email address to receive your download link.");
+            return ShowUpiCheckout(note, upiId, upiQrImagePath, reference, buyerEmail ?? "");
+        }
         if (reference.Length is < 6 or > 100)
         {
             ModelState.AddModelError(nameof(paymentReference), "Enter a valid UPI transaction reference.");
-            return ShowUpiCheckout(note, upiId, upiQrImagePath, reference);
+            return ShowUpiCheckout(note, upiId, upiQrImagePath, reference, buyerEmail);
         }
         if (await db.Purchases.AnyAsync(x => x.PaymentReference == reference, cancellationToken))
         {
             ModelState.AddModelError(nameof(paymentReference), "This UPI transaction reference has already been submitted.");
-            return ShowUpiCheckout(note, upiId, upiQrImagePath, reference);
+            return ShowUpiCheckout(note, upiId, upiQrImagePath, reference, buyerEmail);
         }
 
         var id = Guid.NewGuid();
@@ -191,11 +202,26 @@ public sealed class PaymentController(
             Currency = "INR",
             PaymentMethod = "UPI",
             PaymentReference = reference,
+            BuyerEmail = buyerEmail,
             BuyerTokenHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(buyerToken))).ToLowerInvariant(),
             RazorpayOrderId = $"upi_{id:N}",
             CreatedAtUtc = DateTime.UtcNow
         });
         await db.SaveChangesAsync(cancellationToken);
+        var pendingEmailResult = await emailSender.SendUpiPendingStatusAsync(
+            id,
+            buyerEmail,
+            note.Title,
+            reference,
+            cancellationToken);
+        TempData["UpiSubmissionNotice"] = pendingEmailResult switch
+        {
+            EmailDeliveryStatus.Sent => $"We sent your private payment-tracking link to {buyerEmail}.",
+            EmailDeliveryStatus.NotConfigured => "Payment submitted. Save or bookmark this page to track verification; email notifications are not configured yet.",
+            EmailDeliveryStatus.Failed => "Payment submitted, but we could not send the tracking email. Save or bookmark this page to track verification.",
+            _ => throw new InvalidOperationException($"Unexpected email delivery status: {pendingEmailResult}.")
+        };
+        TempData["UpiSubmissionEmailSent"] = pendingEmailResult == EmailDeliveryStatus.Sent;
         return RedirectToAction(nameof(UpiStatus), new { purchaseId = id });
     }
 
@@ -213,7 +239,29 @@ public sealed class PaymentController(
             return RedirectToAction(nameof(DownloadAccessPage), new { purchaseId });
         }
         ViewData["Title"] = "UPI payment status";
+        ViewBag.SubmissionNotice = TempData["UpiSubmissionNotice"];
+        ViewBag.SubmissionEmailSent = TempData["UpiSubmissionEmailSent"] as bool? == true;
         return View("UpiStatus", purchase);
+    }
+
+    [HttpGet("upi-status/{purchaseId:guid}/check")]
+    public async Task<IActionResult> CheckUpiStatus(Guid purchaseId, CancellationToken cancellationToken)
+    {
+        var status = await db.Purchases.AsNoTracking()
+            .Where(x => x.Id == purchaseId && x.PaymentMethod == "UPI")
+            .Select(x => (PurchaseStatus?)x.Status)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (status is null)
+        {
+            return NotFound();
+        }
+
+        Response.Headers["Cache-Control"] = "no-store";
+        return Json(new
+        {
+            paid = status == PurchaseStatus.Paid,
+            rejected = status is PurchaseStatus.Failed or PurchaseStatus.Refunded
+        });
     }
 
     [Authorize(Roles = "Admin")]
@@ -221,7 +269,8 @@ public sealed class PaymentController(
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> ApproveUpi(Guid purchaseId, CancellationToken cancellationToken)
     {
-        var purchase = await db.Purchases.FirstOrDefaultAsync(x => x.Id == purchaseId, cancellationToken);
+        var purchase = await db.Purchases.Include(x => x.Note)
+            .FirstOrDefaultAsync(x => x.Id == purchaseId, cancellationToken);
         if (purchase is null || purchase.PaymentMethod != "UPI" || !purchase.NoteId.HasValue)
         {
             return NotFound();
@@ -234,6 +283,68 @@ public sealed class PaymentController(
             await db.SaveChangesAsync(cancellationToken);
             await auditLogs.WriteAsync("UpiPaymentApproved", User.Identity?.Name, "Purchase", purchase.Id.ToString(),
                 purchase.PaymentReference, HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown");
+            TempData["StatusMessage"] = await SendUpiEmailAndDescribeAsync(purchase, cancellationToken);
+        }
+        else
+        {
+            TempData["StatusMessage"] = "This payment was already approved.";
+        }
+        return Redirect("/Admin/Payments");
+    }
+
+    [Authorize(Roles = "Admin")]
+    [HttpPost("/Admin/Payments/{purchaseId:guid}/SaveUpiBuyerEmail")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> SaveUpiBuyerEmail(
+        Guid purchaseId,
+        string? buyerEmail,
+        CancellationToken cancellationToken)
+    {
+        buyerEmail = buyerEmail?.Trim();
+        if (buyerEmail is null || buyerEmail.Length > 254 ||
+            !new EmailAddressAttribute().IsValid(buyerEmail))
+        {
+            TempData["ErrorMessage"] = "Enter a valid buyer email address before saving.";
+            return Redirect("/Admin/Payments#upi-review");
+        }
+
+        var purchase = await db.Purchases.FirstOrDefaultAsync(
+            x => x.Id == purchaseId && x.PaymentMethod == "UPI" && x.Status == PurchaseStatus.Pending,
+            cancellationToken);
+        if (purchase is null)
+        {
+            TempData["ErrorMessage"] = "The pending UPI payment was not found. Refresh the payment queue and try again.";
+            return Redirect("/Admin/Payments#upi-review");
+        }
+
+        purchase.BuyerEmail = buyerEmail;
+        await db.SaveChangesAsync(cancellationToken);
+        TempData["StatusMessage"] = "Buyer email saved. Approve the payment to send the download link.";
+        return Redirect("/Admin/Payments#upi-review");
+    }
+
+    [Authorize(Roles = "Admin")]
+    [HttpPost("/Admin/Payments/{purchaseId:guid}/ResendUpiEmail")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ResendUpiEmail(Guid purchaseId, CancellationToken cancellationToken)
+    {
+        var purchase = await db.Purchases.Include(x => x.Note)
+            .FirstOrDefaultAsync(x => x.Id == purchaseId, cancellationToken);
+        if (purchase is null || purchase.PaymentMethod != "UPI" ||
+            purchase.Status != PurchaseStatus.Paid || string.IsNullOrWhiteSpace(purchase.BuyerEmail))
+        {
+            TempData["ErrorMessage"] = "A verified UPI purchase with a buyer email is required to resend the download link.";
+            return Redirect("/Admin/Payments");
+        }
+
+        var result = await SendUpiEmailAndDescribeAsync(purchase, cancellationToken);
+        if (result.StartsWith("Payment approved, but", StringComparison.Ordinal))
+        {
+            TempData["ErrorMessage"] = result;
+        }
+        else
+        {
+            TempData["StatusMessage"] = result;
         }
         return Redirect("/Admin/Payments");
     }
@@ -753,7 +864,33 @@ public sealed class PaymentController(
             feeValue);
     }
 
-    private IActionResult ShowUpiCheckout(Note note, string upiId, string? upiQrImagePath, string paymentReference)
+    private async Task<string> SendUpiEmailAndDescribeAsync(Purchase purchase, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(purchase.BuyerEmail))
+        {
+            return "Payment approved. The buyer did not provide an email address; they can download from their payment status page.";
+        }
+
+        var result = await emailSender.SendUpiDownloadLinkAsync(
+            purchase.Id,
+            purchase.BuyerEmail,
+            purchase.Note?.Title ?? "your note",
+            cancellationToken);
+        return result switch
+        {
+            EmailDeliveryStatus.Sent => $"Payment approved and download link emailed to {purchase.BuyerEmail}.",
+            EmailDeliveryStatus.NotConfigured => "Payment approved. Email delivery is not configured; the buyer can download from their payment status page.",
+            EmailDeliveryStatus.Failed => "Payment approved, but the download email could not be sent. Check the server logs and use Resend download email after fixing SMTP.",
+            _ => throw new InvalidOperationException($"Unexpected email delivery status: {result}.")
+        };
+    }
+
+    private IActionResult ShowUpiCheckout(
+        Note note,
+        string upiId,
+        string? upiQrImagePath,
+        string paymentReference,
+        string buyerEmail = "")
     {
         ViewBag.NoteId = note.Id;
         ViewBag.Title = note.Title;
@@ -761,6 +898,7 @@ public sealed class PaymentController(
         ViewBag.UpiId = upiId;
         ViewBag.UpiQrImagePath = upiQrImagePath;
         ViewBag.PaymentReference = paymentReference;
+        ViewBag.BuyerEmail = buyerEmail;
         ViewBag.UpiLink = string.IsNullOrWhiteSpace(upiId)
             ? null
             : $"upi://pay?pa={Uri.EscapeDataString(upiId)}&pn=NoteHub&am={note.DownloadPrice.ToString("0.00", CultureInfo.InvariantCulture)}&cu=INR&tn={Uri.EscapeDataString(note.Title)}";

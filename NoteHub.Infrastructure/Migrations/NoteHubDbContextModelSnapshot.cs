@@ -980,6 +980,10 @@ namespace NoteHub.Infrastructure.Migrations
                         .HasPrecision(10, 2)
                         .HasColumnType("numeric(10,2)");
 
+                    b.Property<string>("BuyerEmail")
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)");
+
                     b.Property<string>("BuyerTokenHash")
                         .IsRequired()
                         .HasMaxLength(64)
