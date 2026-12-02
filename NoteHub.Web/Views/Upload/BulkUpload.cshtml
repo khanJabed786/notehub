@@ -12,6 +12,7 @@
         <label for="files">PDF files</label>
         <input id="files" name="Files" type="file" accept=".pdf,application/pdf" multiple required />
         <span asp-validation-for="Files" class="field-validation-error"></span>
+        <p class="muted">Keep all selected PDFs within 4 MB combined per upload.</p>
         <label for="BranchId">Branch</label>
         <select id="BranchId" name="BranchId" required>
             <option value="">Select branch</option>

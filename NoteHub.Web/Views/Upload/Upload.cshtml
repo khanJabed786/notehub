@@ -31,7 +31,8 @@
         <label><input asp-for="IsDownloadable" /> Downloadable</label>
         <label asp-for="Files">Files</label>
         <input asp-for="Files" type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,.doc,.docx,.ppt,.pptx,.xls,.xlsx,application/pdf,image/*" />
-        <p class="muted">PDF, images, and Office files. Up to 12 files, 25 MB each and 80 MB total. Uploaded files stay private until verified and published.</p>
+        <span asp-validation-for="Files" class="field-validation-error"></span>
+        <p class="muted">PDF, images, and Office files. Up to 12 files, 4 MB combined per upload. Uploaded files stay private until verified and published.</p>
         <button type="submit">Upload for verification</button>
     </form>
 </section>

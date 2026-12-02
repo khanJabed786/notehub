@@ -31,6 +31,7 @@
         <input id="UpiId" name="UpiId" value="@Model.UpiId" maxlength="100" />
         <label for="UpiQrImage">UPI QR scanner image</label>
         <input id="UpiQrImage" name="UpiQrImage" type="file" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" />
+        <p class="muted">QR image must be 4 MB or smaller.</p>
         @if (!string.IsNullOrWhiteSpace(Model.UpiQrImagePath))
         {
             <p>Current QR image:</p>

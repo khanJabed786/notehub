@@ -21,8 +21,8 @@ public sealed record PreparedNoteFilesResult(
 public sealed class NoteFileUploadProcessor(IPdfStorageService storage)
 {
     public const int MaximumFiles = 12;
-    public const long MaximumFileBytes = 25 * 1024 * 1024;
-    public const long MaximumTotalBytes = 80 * 1024 * 1024;
+    public const long MaximumFileBytes = 4 * 1024 * 1024;
+    public const long MaximumTotalBytes = 4 * 1024 * 1024;
 
     public async Task<PreparedNoteFilesResult> ProcessAsync(
         IReadOnlyCollection<IFormFile> submittedFiles,
@@ -40,7 +40,7 @@ public sealed class NoteFileUploadProcessor(IPdfStorageService storage)
         }
         if (files.Any(x => x.Length > MaximumFileBytes) || files.Sum(x => x.Length) > MaximumTotalBytes)
         {
-            return new([], "Each file must be 25 MB or smaller, and the total upload must be 80 MB or smaller.");
+            return new([], "Each file must be 4 MB or smaller, and the total upload must be 4 MB or smaller.");
         }
 
         var prepared = new List<PreparedNoteFile>(files.Count);

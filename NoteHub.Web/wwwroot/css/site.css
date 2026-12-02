@@ -793,3 +793,17 @@ a { color: var(--secondary); text-decoration: none; }
   .legal-article h2 { font-size:19px; }
   .legal-article p, .legal-article li { font-size:14px; line-height:1.75; }
 }
+.upload-limit-dialog { width:min(480px,calc(100vw - 28px)); max-height:min(82vh,680px); padding:0; border:1px solid #dbe8ff; border-radius:18px; background:#fff; color:#172033; box-shadow:0 24px 70px rgba(15,23,42,.28); }
+.upload-limit-dialog::backdrop { background:rgba(15,23,42,.62); backdrop-filter:blur(3px); }
+.upload-limit-dialog__content { padding:25px; }
+.upload-limit-dialog .eyebrow { margin-bottom:7px; color:#2563eb; font-size:11px; }
+.upload-limit-dialog h2 { margin:0 0 12px; color:#172554; font-size:23px; }
+.upload-limit-dialog p { line-height:1.55; }
+.upload-limit-dialog [data-upload-limit-files] { display:grid; gap:5px; max-height:150px; margin:14px 0; padding:0 0 0 20px; overflow:auto; color:#475569; font-size:13px; overflow-wrap:anywhere; }
+.upload-limit-dialog [data-upload-limit-files][hidden] { display:none; }
+.upload-limit-dialog__hint { margin:14px 0 0; color:#64748b; font-size:13px; }
+.upload-limit-dialog__actions { display:flex; flex-wrap:wrap; gap:9px; margin-top:21px; }
+.upload-limit-dialog__actions button { min-height:42px; padding:9px 13px; border:1px solid #cbd5e1; border-radius:9px; background:#fff; color:#334155; font:inherit; font-size:13px; font-weight:700; cursor:pointer; }
+.upload-limit-dialog__actions .upload-limit-dialog__clear { border-color:#1d4ed8; background:#1d4ed8; color:#fff; }
+.upload-limit-dialog__actions button:focus-visible { outline:3px solid #93c5fd; outline-offset:2px; }
+@media (max-width:480px) { .upload-limit-dialog__content { padding:21px 18px; } .upload-limit-dialog h2 { font-size:20px; } .upload-limit-dialog__actions { flex-direction:column; } }
