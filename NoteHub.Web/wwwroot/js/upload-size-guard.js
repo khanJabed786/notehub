@@ -31,7 +31,7 @@
         const fileList = dialog.querySelector("[data-upload-limit-files]");
         const oversizedFiles = selectedFiles.filter(item => item.file.size > maxUploadBytes);
 
-        message.textContent = `Your selected files total ${formatSize(totalBytes)}. NoteHub allows up to 4 MB combined per upload to stay safely within Vercel's request-size limit.`;
+        message.textContent = `Your selected files total ${formatSize(totalBytes)}. NoteHub currently allows up to 4 MB combined per upload.`;
         fileList.replaceChildren();
         selectedFiles.forEach(({ file }) => {
             const item = document.createElement("li");

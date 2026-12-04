@@ -7,6 +7,8 @@
         <p class="eyebrow">@Model.Branch.Name · Semester @Model.Semester.Number</p>
         <h1>@Model.Title</h1>
         <p>@Model.Description</p>
+        @if (TempData["PaymentError"] is string error)
+        { <p class="field-validation-error">@error</p> }
     </header>
     <article class="note-detail-card">
         <div>
@@ -26,6 +28,8 @@
             <strong>₹@Model.DiscountedPrice.ToString("0.00")</strong>
             <form method="post" action="/payment/package/@Model.Id">
                 @Html.AntiForgeryToken()
+                <label for="buyerEmail">Email for your watermarked downloads</label>
+                <input id="buyerEmail" name="buyerEmail" type="email" maxlength="254" required autocomplete="email" />
                 <button type="submit">Purchase package</button>
             </form>
         </aside>

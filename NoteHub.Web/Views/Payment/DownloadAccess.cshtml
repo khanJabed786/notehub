@@ -8,7 +8,19 @@
         <p class="eyebrow">Payment confirmed</p>
         <h1>@note.Title</h1>
         <p>Your download access expires at @IndiaTime.ToIndiaTime((DateTime)ViewBag.ExpiresAt).ToString("dd MMM yyyy, hh:mm tt 'IST'").</p>
-        @if (note.Attachments.Count > 0)
+        @if (TempData["PaymentError"] is string error)
+        { <p class="field-validation-error">@error</p> }
+        @if (ViewBag.HasBuyerEmail is not true)
+        {
+            <p>Enter your email to add your personal watermark before downloading.</p>
+            <form method="post" action="/payment/purchase/@ViewBag.PurchaseId/buyer-email">
+                @Html.AntiForgeryToken()
+                <label for="buyerEmail">Email address</label>
+                <input id="buyerEmail" name="buyerEmail" type="email" maxlength="254" required autocomplete="email" />
+                <button type="submit">Save email and continue</button>
+            </form>
+        }
+        else if (note.Attachments.Count > 0)
         {
             <div class="attachment-download-list">
                 @foreach (var file in note.Attachments.OrderBy(x => x.SortOrder))
@@ -25,5 +37,6 @@
                 <button type="submit">Download PDF</button>
             </form>
         }
+        <p class="muted">Watermarks are added to each page or slide; older .doc/.xls/.ppt files remain in their original format and do not receive a watermark.</p>
     </section>
 </main>

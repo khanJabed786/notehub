@@ -9,6 +9,8 @@ using CloudinaryDotNet;
 using CloudinaryDotNet.Actions;
 using System.Net;
 using Microsoft.Extensions.Hosting;
+using Amazon.S3;
+using Amazon.S3.Model;
 
 namespace NoteHub.Infrastructure.Services;
 
@@ -22,13 +24,28 @@ public sealed record StoredFileValidationResult(
 
 public interface IPdfStorageService
 {
-    Task<PdfValidationResult> ValidateAndStoreAsync(IFormFile file, bool quarantine, CancellationToken cancellationToken = default);
-    Task<StoredFileValidationResult> ValidateAndStoreFileAsync(IFormFile file, bool quarantine, CancellationToken cancellationToken = default);
+    bool IsR2Configured { get; }
+    Task<PdfValidationResult> ValidateAndStoreAsync(
+        IFormFile file,
+        bool quarantine,
+        CancellationToken cancellationToken = default,
+        FileStorageTarget target = FileStorageTarget.UserCloudinary);
+    Task<StoredFileValidationResult> ValidateAndStoreFileAsync(
+        IFormFile file,
+        bool quarantine,
+        CancellationToken cancellationToken = default,
+        FileStorageTarget target = FileStorageTarget.UserCloudinary);
     Task<IReadOnlyList<ZipPdfResult>> ExtractPdfEntriesAsync(IFormFile zip, string quarantineRoot, CancellationToken cancellationToken = default);
     Task<bool> ExistsAsync(string storedPath, CancellationToken cancellationToken = default);
     Task<Stream> OpenReadAsync(string storedPath, CancellationToken cancellationToken = default);
     Task DeleteAsync(string storedPath, CancellationToken cancellationToken = default);
     string ResolveAbsolutePath(string storedPath);
+}
+
+public enum FileStorageTarget
+{
+    UserCloudinary,
+    AdminR2
 }
 
 public sealed record ZipPdfResult(string FileName, byte[] Content, string? Error);
@@ -37,7 +54,7 @@ public sealed class PdfStorageService(
     IConfiguration configuration,
     NoteHubDbContext db,
     IWebHostEnvironment environment,
-    IHttpClientFactory httpClientFactory) : IPdfStorageService
+    IHttpClientFactory httpClientFactory) : IPdfStorageService, IDisposable
 {
     private const long MaxFileBytes = 25 * 1024 * 1024;
     private const long MaxPdfBytes = MaxFileBytes;
@@ -45,23 +62,33 @@ public sealed class PdfStorageService(
     private const int MaxZipEntries = 500;
     private const long MaxUncompressedBytes = 250 * 1024 * 1024;
     private const string CloudinaryPathPrefix = "cloudinary:";
+    private const string R2PathPrefix = "r2:";
     private readonly Cloudinary? cloudinary = CreateCloudinary(configuration, environment);
+    private readonly R2Settings? r2Settings = CreateR2Settings(configuration);
+    private readonly AmazonS3Client? r2Client = CreateR2Client(configuration);
 
-    public async Task<PdfValidationResult> ValidateAndStoreAsync(IFormFile file, bool quarantine, CancellationToken cancellationToken = default)
+    public bool IsR2Configured => r2Client is not null && r2Settings is not null;
+
+    public async Task<PdfValidationResult> ValidateAndStoreAsync(
+        IFormFile file,
+        bool quarantine,
+        CancellationToken cancellationToken = default,
+        FileStorageTarget target = FileStorageTarget.UserCloudinary)
     {
         if (!string.Equals(Path.GetExtension(file.FileName), ".pdf", StringComparison.OrdinalIgnoreCase))
         {
             return new(false, null, null, "Only PDF files are allowed.");
         }
 
-        var result = await ValidateAndStoreFileAsync(file, quarantine, cancellationToken);
+        var result = await ValidateAndStoreFileAsync(file, quarantine, cancellationToken, target);
         return new(result.IsValid, result.Sha256, result.StoredPath, result.Error);
     }
 
     public async Task<StoredFileValidationResult> ValidateAndStoreFileAsync(
         IFormFile file,
         bool quarantine,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        FileStorageTarget target = FileStorageTarget.UserCloudinary)
     {
         if (file.Length <= 0 || file.Length > MaxFileBytes)
         {
@@ -89,6 +116,26 @@ public sealed class PdfStorageService(
         }
 
         stream.Position = 0;
+        if (target == FileStorageTarget.AdminR2)
+        {
+            if (r2Client is null || r2Settings is null)
+            {
+                throw new InvalidOperationException(
+                    "Admin uploads require Cloudflare R2. Configure CloudflareR2:AccountId, AccessKeyId, SecretAccessKey, and BucketName.");
+            }
+
+            var extension = Path.GetExtension(file.FileName).ToLowerInvariant();
+            var objectKey = $"notehub/{(quarantine ? "quarantine" : "notes")}/{Guid.NewGuid():N}{extension}";
+            await r2Client.PutObjectAsync(new PutObjectRequest
+            {
+                BucketName = r2Settings.BucketName,
+                Key = objectKey,
+                InputStream = stream,
+                ContentType = validation.ContentType
+            }, cancellationToken);
+            return new(true, hex, R2PathPrefix + objectKey, validation.ContentType, null);
+        }
+
         if (cloudinary is not null)
         {
             var extension = Path.GetExtension(file.FileName).ToLowerInvariant();
@@ -123,6 +170,19 @@ public sealed class PdfStorageService(
 
     public async Task<bool> ExistsAsync(string storedPath, CancellationToken cancellationToken = default)
     {
+        if (IsR2Path(storedPath))
+        {
+            var (client, settings) = GetR2Client();
+            try
+            {
+                await client.GetObjectMetadataAsync(settings.BucketName, GetR2Key(storedPath), cancellationToken);
+                return true;
+            }
+            catch (AmazonS3Exception exception) when (IsMissingR2Object(exception))
+            {
+                return false;
+            }
+        }
         if (!IsCloudinaryPath(storedPath))
         {
             return File.Exists(ResolveAbsolutePath(storedPath));
@@ -141,6 +201,22 @@ public sealed class PdfStorageService(
 
     public async Task<Stream> OpenReadAsync(string storedPath, CancellationToken cancellationToken = default)
     {
+        if (IsR2Path(storedPath))
+        {
+            var (client, settings) = GetR2Client();
+            try
+            {
+                var r2Response = await client.GetObjectAsync(
+                    settings.BucketName,
+                    GetR2Key(storedPath),
+                    cancellationToken);
+                return new ResponseOwnedStream(r2Response.ResponseStream, r2Response);
+            }
+            catch (AmazonS3Exception exception) when (IsMissingR2Object(exception))
+            {
+                throw new FileNotFoundException("The private file was not found in Cloudflare R2.", GetR2Key(storedPath), exception);
+            }
+        }
         if (!IsCloudinaryPath(storedPath))
         {
             return new FileStream(ResolveAbsolutePath(storedPath), FileMode.Open, FileAccess.Read, FileShare.Read);
@@ -186,6 +262,12 @@ public sealed class PdfStorageService(
 
     public async Task DeleteAsync(string storedPath, CancellationToken cancellationToken = default)
     {
+        if (IsR2Path(storedPath))
+        {
+            var (client, settings) = GetR2Client();
+            await client.DeleteObjectAsync(settings.BucketName, GetR2Key(storedPath), cancellationToken);
+            return;
+        }
         if (!IsCloudinaryPath(storedPath))
         {
             var path = ResolveAbsolutePath(storedPath);
@@ -213,9 +295,9 @@ public sealed class PdfStorageService(
 
     public string ResolveAbsolutePath(string storedPath)
     {
-        if (IsCloudinaryPath(storedPath))
+        if (IsCloudinaryPath(storedPath) || IsR2Path(storedPath))
         {
-            throw new InvalidOperationException("Cloudinary asset identifiers are not local file paths.");
+            throw new InvalidOperationException("Cloud storage identifiers are not local file paths.");
         }
         return Path.IsPathRooted(storedPath)
             ? Path.GetFullPath(storedPath)
@@ -224,6 +306,66 @@ public sealed class PdfStorageService(
 
     private static bool IsCloudinaryPath(string storedPath) =>
         storedPath.StartsWith(CloudinaryPathPrefix, StringComparison.Ordinal);
+
+    private static bool IsR2Path(string storedPath) =>
+        storedPath.StartsWith(R2PathPrefix, StringComparison.Ordinal);
+
+    private (AmazonS3Client Client, R2Settings Settings) GetR2Client() =>
+        r2Client is not null && r2Settings is not null
+            ? (r2Client, r2Settings)
+            : throw new InvalidOperationException(
+                "This file is stored in Cloudflare R2, but CloudflareR2 credentials are not configured.");
+
+    private static string GetR2Key(string storedPath) => storedPath[R2PathPrefix.Length..];
+
+    private static bool IsMissingR2Object(AmazonS3Exception exception) =>
+        exception.StatusCode == HttpStatusCode.NotFound ||
+        exception.ErrorCode is "NoSuchKey" or "NotFound";
+
+    private sealed record R2Settings(string BucketName);
+
+    private static R2Settings? CreateR2Settings(IConfiguration configuration)
+    {
+        var values = new[]
+        {
+            configuration["CloudflareR2:AccountId"],
+            configuration["CloudflareR2:AccessKeyId"],
+            configuration["CloudflareR2:SecretAccessKey"],
+            configuration["CloudflareR2:BucketName"]
+        };
+        var configuredCount = values.Count(value => !string.IsNullOrWhiteSpace(value));
+        if (configuredCount == 0)
+        {
+            return null;
+        }
+        if (configuredCount != values.Length)
+        {
+            throw new InvalidOperationException(
+                "Cloudflare R2 requires AccountId, AccessKeyId, SecretAccessKey, and BucketName to be configured together.");
+        }
+        return new R2Settings(values[3]!);
+    }
+
+    private static AmazonS3Client? CreateR2Client(IConfiguration configuration)
+    {
+        var settings = CreateR2Settings(configuration);
+        if (settings is null)
+        {
+            return null;
+        }
+
+        var accountId = configuration["CloudflareR2:AccountId"]!;
+        var credentials = new Amazon.Runtime.BasicAWSCredentials(
+            configuration["CloudflareR2:AccessKeyId"]!,
+            configuration["CloudflareR2:SecretAccessKey"]!);
+        var clientConfiguration = new AmazonS3Config
+        {
+            ServiceURL = $"https://{accountId}.r2.cloudflarestorage.com",
+            AuthenticationRegion = "auto",
+            ForcePathStyle = true
+        };
+        return new AmazonS3Client(credentials, clientConfiguration);
+    }
 
     private static Cloudinary? CreateCloudinary(IConfiguration configuration, IWebHostEnvironment environment)
     {
@@ -247,7 +389,7 @@ public sealed class PdfStorageService(
         return new Cloudinary(new Account(cloudName, apiKey, apiSecret));
     }
 
-    private sealed class ResponseOwnedStream(Stream inner, HttpResponseMessage response) : Stream
+    private sealed class ResponseOwnedStream(Stream inner, IDisposable owner) : Stream
     {
         public override bool CanRead => inner.CanRead;
         public override bool CanSeek => inner.CanSeek;
@@ -270,7 +412,7 @@ public sealed class PdfStorageService(
             if (disposing)
             {
                 inner.Dispose();
-                response.Dispose();
+                owner.Dispose();
             }
             base.Dispose(disposing);
         }
@@ -278,7 +420,7 @@ public sealed class PdfStorageService(
         public override async ValueTask DisposeAsync()
         {
             await inner.DisposeAsync();
-            response.Dispose();
+            owner.Dispose();
             GC.SuppressFinalize(this);
         }
     }
@@ -349,4 +491,6 @@ public sealed class PdfStorageService(
         }
         return results;
     }
+
+    public void Dispose() => r2Client?.Dispose();
 }

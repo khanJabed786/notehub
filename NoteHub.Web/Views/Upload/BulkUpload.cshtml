@@ -6,6 +6,10 @@
     @if (TempData["StatusMessage"] is string status)
     { <div class="admin-alert success">@status</div> }
     <h2>Bulk PDF upload</h2>
+    @if (ViewBag.R2StorageConfigured is true)
+    { <p class="gateway-status ready">Admin uploads are stored privately in Cloudflare R2.</p> }
+    else
+    { <p class="gateway-status missing">Cloudflare R2 is not configured. Admin uploads are disabled until its credentials are added to the server environment.</p> }
     <form method="post" action="/Admin/BulkUpload" enctype="multipart/form-data">
         @Html.AntiForgeryToken()
         <div asp-validation-summary="All" class="validation-summary"></div>

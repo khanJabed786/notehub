@@ -8,8 +8,22 @@
         <h1>@Model.Package.Title</h1>
         <p>@Model.Package.Branch.Name · @Model.Package.Semester.Name</p>
         <p>Downloads are available until @IndiaTime.ToIndiaTime(Model.ExpiresAtUtc).ToString("dd MMM yyyy, hh:mm tt 'IST'").</p>
+        @if (TempData["PaymentError"] is string error)
+        { <p class="field-validation-error">@error</p> }
     </header>
-    @if (Model.Package.PackageNotes.Count == 0)
+    @if (string.IsNullOrWhiteSpace(Model.Purchase.BuyerEmail))
+    {
+        <section class="submission-form">
+            <p>Enter your email to add your personal watermark before downloading.</p>
+            <form method="post" action="/payment/purchase/@Model.PurchaseId/buyer-email">
+                @Html.AntiForgeryToken()
+                <label for="buyerEmail">Email address</label>
+                <input id="buyerEmail" name="buyerEmail" type="email" maxlength="254" required autocomplete="email" />
+                <button type="submit">Save email and continue</button>
+            </form>
+        </section>
+    }
+    else if (Model.Package.PackageNotes.Count == 0)
     {
         <p class="empty-state">This package currently has no notes available. Contact NoteHub support for assistance.</p>
     }
@@ -42,4 +56,5 @@
             }
         </div>
     }
+    <p class="muted">Watermarks are added to each page or slide; older .doc/.xls/.ppt files remain in their original format and do not receive a watermark.</p>
 </main>

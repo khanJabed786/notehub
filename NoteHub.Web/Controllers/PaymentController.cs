@@ -22,11 +22,15 @@ public sealed class PaymentController(
     IMemoryCache cache,
     IPdfStorageService pdfStorage,
     IAuditLogService auditLogs,
-    IPurchaseEmailSender emailSender) : Controller
+    IPurchaseEmailSender emailSender,
+    BuyerFileWatermarkService watermarks) : Controller
 {
     [HttpPost("download/{noteId:guid}")]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> CreateNoteOrder(Guid noteId, CancellationToken cancellationToken)
+    public async Task<IActionResult> CreateNoteOrder(
+        Guid noteId,
+        string? buyerEmail,
+        CancellationToken cancellationToken)
     {
         var note = await db.Notes.AsNoTracking()
             .FirstOrDefaultAsync(x => x.Id == noteId && x.IsPublished && x.IsDownloadable, cancellationToken);
@@ -93,6 +97,7 @@ public sealed class PaymentController(
             ViewBag.RazorpayEnabled =
                 !string.IsNullOrWhiteSpace(configuration["Razorpay:KeyId"]) &&
                 !string.IsNullOrWhiteSpace(configuration["Razorpay:KeySecret"]);
+            ViewBag.BuyerEmail = buyerEmail ?? "";
             return View("PaymentOptions");
         }
         if (method == "upi")
@@ -108,6 +113,23 @@ public sealed class PaymentController(
         {
             return BadRequest();
         }
+        buyerEmail = buyerEmail?.Trim();
+        if (buyerEmail is null || buyerEmail.Length > 254 ||
+            !new EmailAddressAttribute().IsValid(buyerEmail))
+        {
+            ModelState.AddModelError(nameof(buyerEmail), "Enter a valid email address. It will be used to watermark your purchased files.");
+            ViewBag.NoteId = note.Id;
+            ViewBag.Title = note.Title;
+            ViewBag.BaseAmount = note.DownloadPrice;
+            ViewBag.FeeType = feeType;
+            ViewBag.FeeValue = feeValue;
+            ViewBag.FeeAmount = PaymentFeeCalculator.Calculate(note.DownloadPrice, feeType, feeValue);
+            ViewBag.TotalAmount = note.DownloadPrice + PaymentFeeCalculator.Calculate(note.DownloadPrice, feeType, feeValue);
+            ViewBag.RazorpayEnabled = true;
+            ViewBag.UpiEnabled = !string.IsNullOrWhiteSpace(upiId) || !string.IsNullOrWhiteSpace(upiQrImagePath);
+            ViewBag.BuyerEmail = buyerEmail ?? "";
+            return View("PaymentOptions");
+        }
 
         var buyerToken = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
         var fee = PaymentFeeCalculator.Calculate(note.DownloadPrice, feeType, feeValue);
@@ -121,6 +143,7 @@ public sealed class PaymentController(
             BaseAmount = note.DownloadPrice,
             PlatformFee = fee,
             PaymentMethod = "Razorpay",
+            BuyerEmail = buyerEmail,
             Currency = "INR",
             BuyerTokenHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(buyerToken))).ToLowerInvariant(),
             RazorpayOrderId = "",
@@ -368,7 +391,10 @@ public sealed class PaymentController(
 
     [HttpPost("package/{packageId:guid}")]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> CreatePackageOrder(Guid packageId, CancellationToken cancellationToken)
+    public async Task<IActionResult> CreatePackageOrder(
+        Guid packageId,
+        string? buyerEmail,
+        CancellationToken cancellationToken)
     {
         var package = await db.Packages.AsNoTracking()
             .Include(x => x.PackageNotes)
@@ -385,6 +411,13 @@ public sealed class PaymentController(
         {
             return NotFound();
         }
+        buyerEmail = buyerEmail?.Trim();
+        if (buyerEmail is null || buyerEmail.Length > 254 ||
+            !new EmailAddressAttribute().IsValid(buyerEmail))
+        {
+            TempData["PaymentError"] = "Enter a valid email address so your purchased files can be watermarked.";
+            return Redirect($"/packages/{packageId}");
+        }
         var buyerToken = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
         var purchase = new Purchase
         {
@@ -395,6 +428,7 @@ public sealed class PaymentController(
             BaseAmount = package.DiscountedPrice,
             PlatformFee = 0m,
             PaymentMethod = "Razorpay",
+            BuyerEmail = buyerEmail,
             Currency = "INR",
             BuyerTokenHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(buyerToken))).ToLowerInvariant(),
             RazorpayOrderId = "",
@@ -551,7 +585,49 @@ public sealed class PaymentController(
         ViewBag.PurchaseId = purchaseId;
         ViewBag.Note = entitlement.Note;
         ViewBag.ExpiresAt = entitlement.ExpiresAtUtc;
+        ViewBag.HasBuyerEmail = !string.IsNullOrWhiteSpace(entitlement.Purchase.BuyerEmail);
         return View("DownloadAccess");
+    }
+
+    [HttpPost("purchase/{purchaseId:guid}/buyer-email")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> SaveBuyerEmail(
+        Guid purchaseId,
+        string? buyerEmail,
+        CancellationToken cancellationToken)
+    {
+        buyerEmail = buyerEmail?.Trim();
+        if (buyerEmail is null || buyerEmail.Length > 254 ||
+            !new EmailAddressAttribute().IsValid(buyerEmail))
+        {
+            TempData["PaymentError"] = "Enter a valid email address before downloading your files.";
+            return RedirectToAction(nameof(DownloadAccessPage), new { purchaseId });
+        }
+
+        var purchase = await db.Purchases.FirstOrDefaultAsync(
+            x => x.Id == purchaseId && x.Status == PurchaseStatus.Paid,
+            cancellationToken);
+        if (purchase is null)
+        {
+            return NotFound();
+        }
+        var hasAccess = purchase.NoteId.HasValue
+            ? await db.DownloadEntitlements.AnyAsync(x =>
+                x.PurchaseId == purchaseId && !x.Revoked && x.ExpiresAtUtc > DateTime.UtcNow,
+                cancellationToken)
+            : await db.PackageEntitlements.AnyAsync(x =>
+                x.PurchaseId == purchaseId && x.ExpiresAtUtc > DateTime.UtcNow,
+                cancellationToken);
+        if (!hasAccess)
+        {
+            return NotFound();
+        }
+
+        purchase.BuyerEmail = buyerEmail;
+        await db.SaveChangesAsync(cancellationToken);
+        return purchase.NoteId.HasValue
+            ? RedirectToAction(nameof(DownloadAccessPage), new { purchaseId })
+            : RedirectToAction(nameof(PackageAccessPage), new { purchaseId });
     }
 
     [HttpGet("download-access/{purchaseId:guid}/file")]
@@ -648,6 +724,7 @@ public sealed class PaymentController(
         {
             return NotFound();
         }
+        ViewBag.HasBuyerEmail = !string.IsNullOrWhiteSpace(entitlement.Purchase.BuyerEmail);
         Response.Headers["Cache-Control"] = "private, no-store";
         ViewData["Title"] = "Package downloads";
         return View("PackageAccess", entitlement);
@@ -678,24 +755,7 @@ public sealed class PaymentController(
             return NotFound();
         }
 
-        var anonymousId = Request.Cookies["NH_ANON_SESSION"] ??
-            HttpContext.Connection.RemoteIpAddress?.ToString() ?? "anonymous";
-        db.DownloadLogs.Add(new DownloadLog
-        {
-            Id = Guid.NewGuid(),
-            NoteId = note.Id,
-            PurchaseId = purchaseId,
-            AnonymousSessionIdHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(anonymousId))).ToLowerInvariant(),
-            IpAddressHash = Convert.ToHexString(SHA256.HashData(
-                Encoding.UTF8.GetBytes(HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown"))).ToLowerInvariant(),
-            DownloadedAtUtc = DateTime.UtcNow
-        });
-        await db.SaveChangesAsync(cancellationToken);
-        Response.Headers["Cache-Control"] = "private, no-store";
-        return File(
-            await pdfStorage.OpenReadAsync(note.PrivatePdfPath, cancellationToken),
-            "application/pdf",
-            $"{note.Title}.pdf");
+        return await SendPdfDownloadAsync(note, note.PrivatePdfPath, purchaseId, cancellationToken);
     }
 
     [HttpPost("package-download/{purchaseId:guid}/{noteId:guid}/files/{attachmentId:guid}")]
@@ -761,6 +821,15 @@ public sealed class PaymentController(
         Guid purchaseId,
         CancellationToken cancellationToken)
     {
+        var buyerEmail = await db.Purchases.AsNoTracking()
+            .Where(x => x.Id == purchaseId && x.Status == PurchaseStatus.Paid)
+            .Select(x => x.BuyerEmail)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (string.IsNullOrWhiteSpace(buyerEmail))
+        {
+            return RedirectToAction(nameof(DownloadAccessPage), new { purchaseId });
+        }
+
         var sessionHash = Convert.ToHexString(SHA256.HashData(
             Encoding.UTF8.GetBytes(Request.Cookies["NH_ANON_SESSION"] ?? HttpContext.Connection.RemoteIpAddress?.ToString() ?? "anonymous"))).ToLowerInvariant();
         db.DownloadLogs.Add(new DownloadLog
@@ -774,9 +843,10 @@ public sealed class PaymentController(
             DownloadedAtUtc = DateTime.UtcNow
         });
         await db.SaveChangesAsync(cancellationToken);
-        var stream = await pdfStorage.OpenReadAsync(storedPdfPath, cancellationToken);
+        await using var source = await pdfStorage.OpenReadAsync(storedPdfPath, cancellationToken);
+        var watermarked = await watermarks.ApplyAsync(source, $"{note.Title}.pdf", buyerEmail, cancellationToken);
         Response.Headers["Cache-Control"] = "private, no-store";
-        return File(stream, "application/pdf", $"{note.Title}.pdf");
+        return File(new MemoryStream(watermarked.Content), watermarked.ContentType, $"{note.Title}.pdf");
     }
 
     [HttpPost("download/{purchaseId:guid}/{noteId:guid}/files/{attachmentId:guid}")]
@@ -815,6 +885,15 @@ public sealed class PaymentController(
         Guid purchaseId,
         CancellationToken cancellationToken)
     {
+        var buyerEmail = await db.Purchases.AsNoTracking()
+            .Where(x => x.Id == purchaseId && x.Status == PurchaseStatus.Paid)
+            .Select(x => x.BuyerEmail)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (string.IsNullOrWhiteSpace(buyerEmail))
+        {
+            return RedirectToAction(nameof(DownloadAccessPage), new { purchaseId });
+        }
+
         var anonymousId = Request.Cookies["NH_ANON_SESSION"] ??
             HttpContext.Connection.RemoteIpAddress?.ToString() ?? "anonymous";
         db.DownloadLogs.Add(new DownloadLog
@@ -828,12 +907,15 @@ public sealed class PaymentController(
             DownloadedAtUtc = DateTime.UtcNow
         });
         await db.SaveChangesAsync(cancellationToken);
+        await using var source = await pdfStorage.OpenReadAsync(attachment.StoredPath, cancellationToken);
+        var watermarked = await watermarks.ApplyAsync(
+            source,
+            attachment.OriginalFileName,
+            buyerEmail,
+            cancellationToken);
         Response.Headers["Cache-Control"] = "private, no-store";
         Response.Headers["X-Content-Type-Options"] = "nosniff";
-        return File(
-            await pdfStorage.OpenReadAsync(attachment.StoredPath, cancellationToken),
-            attachment.ContentType,
-            attachment.OriginalFileName);
+        return File(new MemoryStream(watermarked.Content), watermarked.ContentType, attachment.OriginalFileName);
     }
 
     [HttpPost("webhook")]

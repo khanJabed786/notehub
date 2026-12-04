@@ -6,12 +6,15 @@
         <p class="eyebrow">Secure checkout</p>
         <h1>Choose how to pay</h1>
         <p>@ViewBag.Title</p>
+        <div asp-validation-summary="All" class="validation-summary"></div>
         <p class="payment-total">Note price: <strong>₹@(((decimal)ViewBag.BaseAmount).ToString("0.00"))</strong></p>
         @if ((bool)ViewBag.RazorpayEnabled)
         {
             <form method="post" action="/payment/download/@ViewBag.NoteId">
                 @Html.AntiForgeryToken()
                 <input type="hidden" name="method" value="razorpay" />
+                <label for="buyerEmail">Email for your watermarked download</label>
+                <input id="buyerEmail" name="buyerEmail" type="email" value="@ViewBag.BuyerEmail" maxlength="254" required autocomplete="email" />
                 <button type="submit" class="payment-choice">
                     Pay online with UPI app
                     <span>Razorpay checkout · choose a UPI app · auto-confirmed after gateway verification · Note ₹@(((decimal)ViewBag.BaseAmount).ToString("0.00")) + fee ₹@(((decimal)ViewBag.FeeAmount).ToString("0.00")) = total ₹@(((decimal)ViewBag.TotalAmount).ToString("0.00"))</span>

@@ -285,8 +285,19 @@ public sealed class AdminNotesController(
                 }
                 if (uploads.Count > 0)
                 {
-                    preparedFiles = await fileProcessor.ProcessAsync(uploads, false, cancellationToken);
-                    if (!preparedFiles.IsValid)
+                    if (!pdfStorage.IsR2Configured)
+                    {
+                        ModelState.AddModelError(nameof(model.Files), "Admin uploads are paused until Cloudflare R2 is configured.");
+                    }
+                    else
+                    {
+                        preparedFiles = await fileProcessor.ProcessAsync(
+                            uploads,
+                            false,
+                            cancellationToken,
+                            FileStorageTarget.AdminR2);
+                    }
+                    if (preparedFiles is not null && !preparedFiles.IsValid)
                     {
                         ModelState.AddModelError(nameof(model.Files), preparedFiles.Error ?? "File validation failed.");
                     }
@@ -441,6 +452,7 @@ public sealed class AdminNotesController(
 
     private async Task LoadEditOptionsAsync(AdminNoteEditViewModel model, CancellationToken cancellationToken)
     {
+        ViewBag.R2StorageConfigured = pdfStorage.IsR2Configured;
         model.Branches = await db.Branches.AsNoTracking().Where(x => x.IsActive)
             .OrderBy(x => x.DisplayOrder).ToListAsync(cancellationToken);
         model.Semesters = await db.Semesters.AsNoTracking().Include(x => x.Branch)

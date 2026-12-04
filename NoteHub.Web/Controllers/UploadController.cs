@@ -24,6 +24,7 @@ public sealed class UploadController(
     public async Task<IActionResult> Upload(CancellationToken cancellationToken)
     {
         ViewData["Title"] = "Single Upload";
+        ViewBag.R2StorageConfigured = storage.IsR2Configured;
         ViewBag.Branches = await db.Branches.AsNoTracking().Where(x => x.IsActive).OrderBy(x => x.DisplayOrder).ToListAsync(cancellationToken);
         ViewBag.Semesters = await db.Semesters.AsNoTracking().Include(x => x.Branch)
             .Where(x => x.IsActive && x.Branch.IsActive).OrderBy(x => x.Number).ToListAsync(cancellationToken);
@@ -35,6 +36,10 @@ public sealed class UploadController(
     [RequestSizeLimit(90 * 1024 * 1024)]
     public async Task<IActionResult> Upload(AdminUploadViewModel model, CancellationToken cancellationToken)
     {
+        if (!storage.IsR2Configured)
+        {
+            ModelState.AddModelError(nameof(model.Files), "Admin uploads are paused until Cloudflare R2 is configured.");
+        }
         if (model.Files.Count == 0)
         {
             ModelState.AddModelError(nameof(model.Files), "Choose at least one PDF, image, or Office document.");
@@ -42,6 +47,7 @@ public sealed class UploadController(
         if (!ModelState.IsValid)
         {
             ViewData["Title"] = "Single Upload";
+            ViewBag.R2StorageConfigured = storage.IsR2Configured;
             ViewBag.Branches = await db.Branches.AsNoTracking().Where(x => x.IsActive).ToListAsync(cancellationToken);
             ViewBag.Semesters = await db.Semesters.AsNoTracking().Include(x => x.Branch)
                 .Where(x => x.IsActive && x.Branch.IsActive).ToListAsync(cancellationToken);
@@ -57,7 +63,11 @@ public sealed class UploadController(
             return View(model);
         }
 
-        var files = await fileProcessor.ProcessAsync(model.Files, false, cancellationToken);
+        var files = await fileProcessor.ProcessAsync(
+            model.Files,
+            false,
+            cancellationToken,
+            FileStorageTarget.AdminR2);
         if (!files.IsValid)
         {
             if (resolvedSubject.IsNew)
@@ -280,6 +290,7 @@ public sealed class UploadController(
     public async Task<IActionResult> BulkUpload(CancellationToken cancellationToken)
     {
         ViewData["Title"] = "Bulk Upload";
+        ViewBag.R2StorageConfigured = storage.IsR2Configured;
         return View(await LoadBulkUploadOptionsAsync(new BulkUploadViewModel(), cancellationToken));
     }
 
@@ -288,6 +299,10 @@ public sealed class UploadController(
     [RequestSizeLimit(110 * 1024 * 1024)]
     public async Task<IActionResult> BulkUpload(BulkUploadViewModel model, CancellationToken cancellationToken)
     {
+        if (!storage.IsR2Configured)
+        {
+            ModelState.AddModelError(nameof(model.Files), "Admin uploads are paused until Cloudflare R2 is configured.");
+        }
         if (model.Files.Count == 0)
         {
             ModelState.AddModelError(nameof(model.Files), "Select at least one PDF file.");
@@ -342,7 +357,11 @@ public sealed class UploadController(
             }
             else
             {
-                var validation = await storage.ValidateAndStoreAsync(file, false, cancellationToken);
+                var validation = await storage.ValidateAndStoreAsync(
+                    file,
+                    false,
+                    cancellationToken,
+                    FileStorageTarget.AdminR2);
                 if (!validation.IsValid)
                 {
                     item.Status = validation.Error?.Contains("SHA-256", StringComparison.OrdinalIgnoreCase) == true
@@ -397,6 +416,7 @@ public sealed class UploadController(
     private async Task LoadUploadOptionsAsync(CancellationToken cancellationToken)
     {
         ViewData["Title"] = "Single Upload";
+        ViewBag.R2StorageConfigured = storage.IsR2Configured;
         ViewBag.Branches = await db.Branches.AsNoTracking().Where(x => x.IsActive).OrderBy(x => x.DisplayOrder).ToListAsync(cancellationToken);
         ViewBag.Semesters = await db.Semesters.AsNoTracking().Include(x => x.Branch)
             .Where(x => x.IsActive && x.Branch.IsActive).OrderBy(x => x.Number).ToListAsync(cancellationToken);
@@ -404,6 +424,7 @@ public sealed class UploadController(
 
     private async Task<BulkUploadViewModel> LoadBulkUploadOptionsAsync(BulkUploadViewModel model, CancellationToken cancellationToken)
     {
+        ViewBag.R2StorageConfigured = storage.IsR2Configured;
         model.Branches = await db.Branches.AsNoTracking().Where(x => x.IsActive).OrderBy(x => x.DisplayOrder).ToListAsync(cancellationToken);
         model.Semesters = await db.Semesters.AsNoTracking().Include(x => x.Branch)
             .Where(x => x.IsActive && x.Branch.IsActive).OrderBy(x => x.Number).ToListAsync(cancellationToken);

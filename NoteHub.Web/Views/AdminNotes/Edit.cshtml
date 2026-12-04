@@ -4,6 +4,8 @@
 }
 <section class="admin-panel password-panel">
     <h2>Edit note</h2>
+    @if (ViewBag.R2StorageConfigured is not true)
+    { <p class="gateway-status missing">Cloudflare R2 is not configured. Adding or replacing admin files is disabled until credentials are added to the server environment.</p> }
     <form method="post" action="/Admin/Notes/@ViewBag.NoteId/Edit" enctype="multipart/form-data">
         @Html.AntiForgeryToken()
         <div asp-validation-summary="All" class="validation-summary"></div>

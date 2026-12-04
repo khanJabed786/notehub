@@ -5,15 +5,33 @@ using NoteHub.Infrastructure.Services;
 using NoteHub.Web.Services;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.RateLimiting;
+using System.Security.Cryptography;
+using System.Text;
 using System.Threading.RateLimiting;
 using NoteHub.Web.Middleware;
 
 var builder = WebApplication.CreateBuilder(args);
+var cloudflareProxySecret = builder.Configuration["Cloudflare:OriginProxySecret"];
+if (!builder.Environment.IsDevelopment() && string.IsNullOrWhiteSpace(cloudflareProxySecret))
+{
+    throw new InvalidOperationException(
+        "Cloudflare:OriginProxySecret must be configured outside Development.");
+}
 
 // Add services to the container.
 builder.Services.AddControllersWithViews();
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders =
+        ForwardedHeaders.XForwardedFor |
+        ForwardedHeaders.XForwardedHost |
+        ForwardedHeaders.XForwardedProto;
+    options.KnownIPNetworks.Clear();
+    options.KnownProxies.Clear();
+});
 builder.Services.AddDbContext<NoteHubDbContext>(options =>
     options.UseNpgsql(
         builder.Configuration.GetConnectionString("NoteHub"),
@@ -29,6 +47,7 @@ builder.Services.AddScoped<IAuditLogService, AuditLogService>();
 builder.Services.AddScoped<IPdfStorageService, PdfStorageService>();
 builder.Services.AddScoped<SubjectResolutionService>();
 builder.Services.AddScoped<NoteFileUploadProcessor>();
+builder.Services.AddScoped<BuyerFileWatermarkService>();
 
 builder.Services.AddIdentity<IdentityUser, IdentityRole>(options =>
 {
@@ -79,6 +98,27 @@ builder.Services.AddRateLimiter(options =>
 var app = builder.Build();
 
 // Configure the HTTP request pipeline.
+if (!app.Environment.IsDevelopment())
+{
+    app.Use(async (context, next) =>
+    {
+        var suppliedSecret = Encoding.UTF8.GetBytes(
+            context.Request.Headers["X-NoteHub-Edge-Key"].ToString());
+        var expectedSecret = Encoding.UTF8.GetBytes(cloudflareProxySecret!);
+        if (suppliedSecret.Length != expectedSecret.Length ||
+            !CryptographicOperations.FixedTimeEquals(suppliedSecret, expectedSecret))
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            await context.Response.WriteAsync("Forbidden");
+            return;
+        }
+
+        context.Request.Headers.Remove("X-NoteHub-Edge-Key");
+        await next();
+    });
+}
+
+app.UseForwardedHeaders();
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Home/Error");

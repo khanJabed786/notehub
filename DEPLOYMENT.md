@@ -3,36 +3,75 @@
 ## Required secrets
 
 - `ConnectionStrings__NoteHub`
+- `Cloudflare__OriginProxySecret` (same secret as the Cloudflare Pages `NOTEHUB_EDGE_KEY`)
 - `Cloudinary__CloudName`
 - `Cloudinary__ApiKey`
 - `Cloudinary__ApiSecret`
+- `CloudflareR2__AccountId` (required for administrator uploads)
+- `CloudflareR2__AccessKeyId` (required for administrator uploads)
+- `CloudflareR2__SecretAccessKey` (required for administrator uploads)
+- `CloudflareR2__BucketName` (required for administrator uploads)
 - `Razorpay__KeyId` (only when enabling Razorpay)
 - `Razorpay__KeySecret` (only when enabling Razorpay)
 - `Razorpay__WebhookSecret` (only when enabling Razorpay)
-- `Site__PublicBaseUrl=https://notehubmu.vercel.app` (used to create email links)
+- `Site__PublicBaseUrl=https://notehubmu.com` (used to create email links)
 - `Email__SmtpHost`, `Email__SmtpPort`, `Email__FromAddress`, and `Email__FromName`
 - `Email__SmtpUser` and `Email__SmtpPassword` when your mail provider requires authentication
 - Real AdSense values only after account approval
 
 Use environment variables in production. Never commit `.env`, secrets, private PDFs, or certificates.
 Cloudinary credentials must be set together. Outside Development, the application fails to start its PDF storage service unless all three Cloudinary settings are present. PDFs are uploaded as authenticated raw assets and are streamed through NoteHub after authorization. Do not change them to public assets.
+Public user submissions continue to use private Cloudinary storage. Administrator uploads use private Cloudflare R2 and are disabled until all four R2 settings above are present; the app never silently redirects admin files to Cloudinary. Existing files are read from the provider recorded in their stored path.
 
-## Vercel Container deployment
+Create an R2 bucket and an API token with only the object permissions the app needs for that bucket. Add the four R2 variables to the MonsterASP website environment. Keep the token secret; never paste credentials into chat or commit them. No database migration or file move is required for this provider split.
 
-The repository root contains a Dockerfile for Vercel's Container Runtime. In Vercel, import the GitHub repository, use the repository root, and select the Container application preset. The Container Runtime is in Beta and has platform limits; verify current Vercel documentation before production use.
+Paid downloads are watermarked on demand with the buyer email and `notehubmu.com`; stored originals are not modified. PDF, image (including animated GIF), DOCX, PPTX, and XLSX downloads retain their formats and receive watermarks. Legacy `.doc`, `.ppt`, and `.xls` files retain their formats but are not watermarked. Buyers with older purchases and no saved email must enter one on the access page before downloading.
 
-Add these environment variables to Vercel's Production environment before deploying:
+PDF watermarking uses OnePDF, licensed under MIT or Apache-2.0. Magick.NET is licensed separately under Apache-2.0.
 
-- `ASPNETCORE_ENVIRONMENT=Production`
-- `ConnectionStrings__NoteHub` set to the Neon PostgreSQL connection string
-- `Cloudinary__CloudName`, `Cloudinary__ApiKey`, and `Cloudinary__ApiSecret`
-- `AdminBootstrap__Token` only while creating the first production administrator; use a random value of at least 32 characters and remove it after setup
-- Razorpay settings only after merchant credentials are ready
+## Free MonsterASP + Cloudflare Pages deployment
 
-Vercel environment variable changes require a new deployment. Never paste secrets into GitHub, a Dockerfile, or a public issue.
-UPI buyers receive a private tracking link after submitting a payment reference; the download link is sent only after an administrator approves the payment. Configure SMTP before enabling the flow; an admin can resend a download email from Admin → Payments if delivery fails. For older pending purchases without a saved email, enter the buyer's email in the UPI review queue before approval. Direct UPI transfers remain manually verified because returning from a UPI app or entering a UTR is not proof of payment. Use a configured payment gateway such as Razorpay for verified automatic confirmation.
+The existing application is ASP.NET Core MVC with server-rendered Razor pages. To avoid a costly UI rewrite, the Pages Function in `functions/[[path]].js` proxies requests to the ASP.NET app hosted on MonsterASP. Cloudflare Pages is the public HTTPS entry point; the MVC HTML is still rendered by MonsterASP, not a separate static SPA.
 
-For SMTP, use your mail provider's SMTP host, TLS port (commonly `587`), sender address, and credentials. If using Gmail, use an App Password rather than your regular account password. Set `Email__SmtpHost`, `Email__SmtpPort`, `Email__FromAddress`, `Email__FromName`, `Email__SmtpUser`, and `Email__SmtpPassword` in Vercel's Production environment. `Email__SmtpUser` and `Email__SmtpPassword` must either both be set or both be empty. `Site__PublicBaseUrl` must be the public HTTPS site URL. The app emails a private tracking link when a UPI reference is submitted and a download link after admin approval. The buyer should keep the tracking link; it continues to show the approved download page after approval.
+This setup uses MonsterASP's free `*.runasp.net` origin, so the origin itself does not need a custom domain. The edge key blocks visitors from bypassing Cloudflare and accessing the origin directly. Create one random secret locally and enter the same value into MonsterASP and Cloudflare Pages; do not commit it or send it in chat. For example, in PowerShell:
+
+```powershell
+$rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+$bytes = New-Object byte[] 32
+$rng.GetBytes($bytes)
+[Convert]::ToBase64String($bytes)
+$rng.Dispose()
+```
+
+### 1. Publish the ASP.NET app to MonsterASP
+
+1. Create a MonsterASP Free website using .NET 10 and note its `https://<site>.runasp.net` address. The free plan has resource limits and does not include custom domains; keep the origin on its MonsterASP subdomain.
+2. In the MonsterASP Control Panel, use **Git deploy** with this repository and select `NoteHub.Web\NoteHub.Web.csproj` as the .NET project. On the Free plan, pull and publish manually when you want to release a change.
+3. Under **Scripting → Environment variables**, set `ASPNETCORE_ENVIRONMENT=Production`, the Neon `ConnectionStrings__NoteHub`, all Cloudinary and R2 values, `Cloudflare__OriginProxySecret` (the generated secret), and the applicable email, Razorpay, site URL, and bootstrap settings above. Restart the application after changing variables.
+4. Apply database migrations to Neon from a trusted local machine before the first production release. Set `AdminBootstrap__Token` only for first-admin setup; remove it and restart the app afterward.
+
+MonsterASP environment variables are managed in its control panel and override `appsettings.json`. Do not put production credentials in `appsettings.json`, the repository, or a GitHub token.
+
+### 2. Create the Cloudflare Pages proxy
+
+1. Create a Pages project connected to this repository. Use the repository root, no build command, and `public` as the build output directory. The checked-in `functions/[[path]].js` routes all site requests to the ASP.NET origin.
+2. In the Pages project's **Production** variables, add `NOTEHUB_ORIGIN=https://<site>.runasp.net`. Add `NOTEHUB_EDGE_KEY` as an encrypted secret using the same value as `Cloudflare__OriginProxySecret` in MonsterASP. Do not use a preview deployment for production secrets.
+3. Deploy the Pages project. Confirm its `*.pages.dev` address shows the NoteHub app and that the origin subdomain returns `403 Forbidden` when opened directly.
+
+Pages Functions use the Workers Free quota (currently 100,000 requests per day). The Cloudflare Free plan also caps request bodies at 100 MB; NoteHub's upload UI currently caps each combined upload at 4 MB.
+
+### 3. Connect `notehubmu.com` through Cloudflare DNS
+
+1. Add `notehubmu.com` to the same Cloudflare account as the Pages project and choose the Free plan. Review the imported DNS records carefully; preserve any existing MX, TXT, email, and verification records.
+2. Cloudflare will show two assigned nameservers. In the Northwest Registered Agent domain control panel, change the domain's nameservers to those exact two values. Do not guess or copy another zone's nameservers. Wait until Cloudflare marks the zone Active before continuing.
+3. In the Pages project's **Custom domains**, add `notehubmu.com` and `www.notehubmu.com` and follow Cloudflare's prompts. Do not create a manual DNS record before adding the custom domain in Pages.
+4. In Cloudflare, set SSL/TLS encryption mode to **Full (strict)** and enable **Always Use HTTPS** after both hostnames work. Keep the MonsterASP origin reachable only through the Pages proxy secret.
+
+Nameserver changes can interrupt existing DNS/email if records were missed. Do not continue until the imported DNS zone has been checked against the current registrar/provider records. DNS activation and certificate issuance can take time.
+
+The Free plans have limits: MonsterASP Free currently provides 256 MB RAM and 5 GB storage, and its application may recycle when resource limits are reached. Neon, Cloudinary, and R2 also have separate free-tier quotas. This is a $0 hosting attempt, not a guarantee of production capacity or uninterrupted availability; check current provider terms before relying on it.
+
+For SMTP, use your mail provider's SMTP host, TLS port (commonly `587`), sender address, and credentials. If using Gmail, use an App Password rather than your regular account password. `Email__SmtpUser` and `Email__SmtpPassword` must either both be set or both be empty. The app emails a private tracking link when a UPI reference is submitted and a download link after admin approval. The buyer should keep the tracking link; it continues to show the approved download page after approval.
 
 ## Database
 
