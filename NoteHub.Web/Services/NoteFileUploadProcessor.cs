@@ -48,7 +48,16 @@ public sealed class NoteFileUploadProcessor(IPdfStorageService storage)
         var hashes = new HashSet<string>(StringComparer.Ordinal);
         foreach (var file in files)
         {
-            var validation = await storage.ValidateAndStoreFileAsync(file, quarantine, cancellationToken, target);
+            StoredFileValidationResult validation;
+            try
+            {
+                validation = await storage.ValidateAndStoreFileAsync(file, quarantine, cancellationToken, target);
+            }
+            catch
+            {
+                await DeletePreparedFilesAsync(prepared, CancellationToken.None);
+                throw;
+            }
             if (!validation.IsValid || validation.StoredPath is null ||
                 validation.Sha256 is null || validation.ContentType is null)
             {

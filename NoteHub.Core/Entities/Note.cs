@@ -14,6 +14,9 @@ public sealed class Note
     public bool IsPublished { get; set; }
     public bool IsVerified { get; set; }
     public bool IsDownloadable { get; set; }
+    public bool IsPreviousYearQuestion { get; set; }
+    public string? ExamName { get; set; }
+    public int? ExamYear { get; set; }
     public long ViewCount { get; set; }
     public long PurchaseCount { get; set; }
     public string? PrivatePdfPath { get; set; }

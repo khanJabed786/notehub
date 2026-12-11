@@ -80,6 +80,38 @@ public sealed class UploadController(
             return View(model);
         }
 
+        PreparedNoteFilesResult? solutionFiles = null;
+        if (model.SolutionFile is { Length: > 0 })
+        {
+            try
+            {
+                solutionFiles = await fileProcessor.ProcessAsync(
+                    [model.SolutionFile],
+                    false,
+                    cancellationToken,
+                    FileStorageTarget.AdminR2);
+            }
+            catch
+            {
+                await fileProcessor.DeletePreparedFilesAsync(files.Files, CancellationToken.None);
+                throw;
+            }
+            if (!solutionFiles.IsValid ||
+                solutionFiles.Files.Any(x => !string.Equals(x.ContentType, "application/pdf", StringComparison.OrdinalIgnoreCase)))
+            {
+                await fileProcessor.DeletePreparedFilesAsync(files.Files, CancellationToken.None);
+                if (solutionFiles.IsValid)
+                {
+                    await fileProcessor.DeletePreparedFilesAsync(solutionFiles.Files, CancellationToken.None);
+                }
+                ModelState.AddModelError(nameof(model.SolutionFile),
+                    solutionFiles.Error ?? "The solution must be a valid PDF.");
+                ViewData["Title"] = "Single Upload";
+                await LoadUploadOptionsAsync(cancellationToken);
+                return View(model);
+            }
+        }
+
         var primaryPdf = files.Files.FirstOrDefault(x => x.IsPrimaryPdf);
         var now = DateTime.UtcNow;
         var note = new Note
@@ -94,6 +126,9 @@ public sealed class UploadController(
             IsPublished = false,
             IsVerified = false,
             IsDownloadable = model.IsDownloadable,
+            IsPreviousYearQuestion = model.IsPreviousYearQuestion,
+            ExamName = model.IsPreviousYearQuestion ? model.ExamName?.Trim() : null,
+            ExamYear = model.IsPreviousYearQuestion ? model.ExamYear : null,
             PrivatePdfPath = primaryPdf?.StoredPath,
             Sha256 = primaryPdf?.Sha256,
             PdfSizeBytes = primaryPdf?.SizeBytes ?? 0,
@@ -111,6 +146,23 @@ public sealed class UploadController(
             SortOrder = file.SortOrder,
             IsPrimaryPdf = file.IsPrimaryPdf
         }).ToList();
+        if (solutionFiles is { IsValid: true })
+        {
+            foreach (var file in solutionFiles.Files)
+            {
+                note.Attachments.Add(new NoteAttachment
+                {
+                    Id = Guid.NewGuid(),
+                    OriginalFileName = file.OriginalFileName,
+                    ContentType = file.ContentType,
+                    StoredPath = file.StoredPath,
+                    Sha256 = file.Sha256,
+                    SizeBytes = file.SizeBytes,
+                    SortOrder = note.Attachments.Count,
+                    IsSolution = true
+                });
+            }
+        }
         db.Notes.Add(note);
         try
         {
@@ -119,6 +171,10 @@ public sealed class UploadController(
         catch (DbUpdateException)
         {
             await fileProcessor.DeletePreparedFilesAsync(files.Files, CancellationToken.None);
+            if (solutionFiles is { IsValid: true })
+            {
+                await fileProcessor.DeletePreparedFilesAsync(solutionFiles.Files, CancellationToken.None);
+            }
             throw;
         }
         await auditLogs.WriteAsync("NoteUploaded", User.Identity?.Name, "Note", note.Id.ToString(), note.Title,

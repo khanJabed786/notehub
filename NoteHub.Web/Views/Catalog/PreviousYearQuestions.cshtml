@@ -1,0 +1,46 @@
+@model IReadOnlyList<NoteHub.Core.Entities.Note>
+@{
+    Layout = "_Layout";
+    var years = (IReadOnlyList<int>)ViewBag.Years;
+    ViewData["Title"] = "Previous Year Questions";
+}
+<main class="catalog-shell">
+    <header class="catalog-header">
+        <p class="eyebrow">Exam preparation</p>
+        <h1>Previous Year Questions</h1>
+        <p>Browse verified question papers and any solutions shared with them.</p>
+    </header>
+    <form class="admin-filter-form" method="get" action="/pyq">
+        <input name="q" value="@ViewBag.Query" maxlength="100" placeholder="Search exam or subject" aria-label="Search PYQs" />
+        <select name="year" aria-label="Exam year">
+            <option value="">All years</option>
+            @foreach (var year in years)
+            {
+                <option value="@year" selected="@(ViewBag.Year is int selectedYear && selectedYear == year)">@year</option>
+            }
+        </select>
+        <button type="submit">Search</button>
+    </form>
+    @if (Model.Count == 0)
+    {
+        <p class="empty-state">No published question papers match this search yet.</p>
+    }
+    else
+    {
+        <div class="catalog-grid">
+            @foreach (var note in Model)
+            {
+                <article class="card note-card">
+                    <p class="tag">@note.ExamName · @note.ExamYear</p>
+                    <h2>@note.Title</h2>
+                    <p>@note.Branch.Name · Semester @note.Semester.Number · @note.Subject.Name</p>
+                    @if (note.Attachments.Any(x => x.IsSolution))
+                    {
+                        <p class="tag">Solution available</p>
+                    }
+                    <a href="/notes/@note.Id">View question paper</a>
+                </article>
+            }
+        </div>
+    }
+</main>

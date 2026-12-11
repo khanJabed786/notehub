@@ -218,6 +218,9 @@ public sealed class AdminNotesController(
             IsDownloadable = note.IsDownloadable,
             IsVerified = note.IsVerified,
             IsPublished = note.IsPublished,
+            IsPreviousYearQuestion = note.IsPreviousYearQuestion,
+            ExamName = note.ExamName,
+            ExamYear = note.ExamYear,
             UpiId = note.UpiId,
             CurrentUpiQrImagePath = note.UpiQrImagePath,
             CurrentAttachments = note.Attachments.OrderBy(x => x.SortOrder).ToList()
@@ -244,6 +247,12 @@ public sealed class AdminNotesController(
         {
             ModelState.AddModelError(nameof(model.IsVerified), "A note must be verified before it can be published.");
         }
+        if (!model.IsPreviousYearQuestion &&
+            (!model.RemoveSolution && note.Attachments.Any(x => x.IsSolution)))
+        {
+            ModelState.AddModelError(nameof(model.IsPreviousYearQuestion),
+                "Remove the solution file before changing this PYQ to a regular note.");
+        }
         model.UpiId = model.UpiId?.Trim();
         if (!string.IsNullOrWhiteSpace(model.UpiId) &&
             !Regex.IsMatch(model.UpiId, @"^[A-Za-z0-9._-]{2,100}@[A-Za-z0-9.-]{2,50}$"))
@@ -266,6 +275,7 @@ public sealed class AdminNotesController(
                 var previousQrPath = note.UpiQrImagePath;
                 string? newQrPath = null;
                 PreparedNoteFilesResult? preparedFiles = null;
+                PreparedNoteFilesResult? preparedSolutionFiles = null;
                 var uploads = model.Files.Where(x => x.Length > 0).ToList();
                 if (model.Pdf is not null)
                 {
@@ -302,9 +312,60 @@ public sealed class AdminNotesController(
                         ModelState.AddModelError(nameof(model.Files), preparedFiles.Error ?? "File validation failed.");
                     }
                 }
+                if (model.SolutionFile is { Length: > 0 })
+                {
+                    if (!pdfStorage.IsR2Configured)
+                    {
+                        ModelState.AddModelError(nameof(model.SolutionFile),
+                            "Admin uploads are paused until Cloudflare R2 is configured.");
+                    }
+                    else
+                    {
+                        try
+                        {
+                            preparedSolutionFiles = await fileProcessor.ProcessAsync(
+                                [model.SolutionFile],
+                                false,
+                                cancellationToken,
+                                FileStorageTarget.AdminR2);
+                        }
+                        catch
+                        {
+                            if (preparedFiles is { IsValid: true })
+                            {
+                                await fileProcessor.DeletePreparedFilesAsync(preparedFiles.Files, CancellationToken.None);
+                            }
+                            if (newQrPath is not null)
+                            {
+                                DeletePaymentQr(newQrPath);
+                            }
+                            throw;
+                        }
+                    }
+                    if (preparedSolutionFiles is not null &&
+                        (!preparedSolutionFiles.IsValid ||
+                         preparedSolutionFiles.Files.Any(x =>
+                             !string.Equals(x.ContentType, "application/pdf", StringComparison.OrdinalIgnoreCase))))
+                    {
+                        ModelState.AddModelError(nameof(model.SolutionFile),
+                            preparedSolutionFiles.Error ?? "The solution must be a valid PDF.");
+                    }
+                }
 
                 if (ModelState.IsValid)
                 {
+                    var oldSolutionPaths = note.Attachments
+                        .Where(x => x.IsSolution && (model.RemoveSolution || preparedSolutionFiles is not null))
+                        .Select(x => x.StoredPath)
+                        .ToList();
+                    if (model.RemoveSolution || preparedSolutionFiles is not null)
+                    {
+                        foreach (var oldSolution in note.Attachments.Where(x => x.IsSolution).ToList())
+                        {
+                            note.Attachments.Remove(oldSolution);
+                            db.NoteAttachments.Remove(oldSolution);
+                        }
+                    }
                     var newPrimaryPdf = preparedFiles?.Files.FirstOrDefault(x => x.IsPrimaryPdf);
                     if (newPrimaryPdf is not null)
                     {
@@ -334,6 +395,23 @@ public sealed class AdminNotesController(
                             });
                         }
                     }
+                    if (preparedSolutionFiles is { IsValid: true })
+                    {
+                        foreach (var file in preparedSolutionFiles.Files)
+                        {
+                            note.Attachments.Add(new NoteAttachment
+                            {
+                                Id = Guid.NewGuid(),
+                                OriginalFileName = file.OriginalFileName,
+                                ContentType = file.ContentType,
+                                StoredPath = file.StoredPath,
+                                Sha256 = file.Sha256,
+                                SizeBytes = file.SizeBytes,
+                                SortOrder = note.Attachments.Count,
+                                IsSolution = true
+                            });
+                        }
+                    }
                     note.Title = model.Title.Trim();
                     note.Description = model.Description?.Trim();
                     note.BranchId = model.BranchId;
@@ -343,6 +421,9 @@ public sealed class AdminNotesController(
                     note.IsDownloadable = model.IsDownloadable;
                     note.IsVerified = model.IsVerified;
                     note.IsPublished = model.IsPublished;
+                    note.IsPreviousYearQuestion = model.IsPreviousYearQuestion;
+                    note.ExamName = model.IsPreviousYearQuestion ? model.ExamName?.Trim() : null;
+                    note.ExamYear = model.IsPreviousYearQuestion ? model.ExamYear : null;
                     note.UpiId = string.IsNullOrWhiteSpace(model.UpiId) ? null : model.UpiId;
                     if (model.RemoveUpiQrImage)
                     {
@@ -363,6 +444,10 @@ public sealed class AdminNotesController(
                         {
                             await fileProcessor.DeletePreparedFilesAsync(preparedFiles.Files, CancellationToken.None);
                         }
+                        if (preparedSolutionFiles is { IsValid: true })
+                        {
+                            await fileProcessor.DeletePreparedFilesAsync(preparedSolutionFiles.Files, CancellationToken.None);
+                        }
                         if (newQrPath is not null)
                         {
                             DeletePaymentQr(newQrPath);
@@ -373,6 +458,10 @@ public sealed class AdminNotesController(
                     if ((model.RemoveUpiQrImage || newQrPath is not null) && previousQrPath is not null)
                     {
                         DeletePaymentQr(previousQrPath);
+                    }
+                    foreach (var oldSolutionPath in oldSolutionPaths)
+                    {
+                        await pdfStorage.DeleteAsync(oldSolutionPath, cancellationToken);
                     }
                     if (preparedFiles?.Files.Any(x => x.IsPrimaryPdf) == true &&
                         previousPdfPath is not null && previousPdfHash != note.Sha256)
@@ -387,6 +476,10 @@ public sealed class AdminNotesController(
                 if (preparedFiles is { IsValid: true })
                 {
                     await fileProcessor.DeletePreparedFilesAsync(preparedFiles.Files, CancellationToken.None);
+                }
+                if (preparedSolutionFiles is { IsValid: true })
+                {
+                    await fileProcessor.DeletePreparedFilesAsync(preparedSolutionFiles.Files, CancellationToken.None);
                 }
                 if (newQrPath is not null)
                 {

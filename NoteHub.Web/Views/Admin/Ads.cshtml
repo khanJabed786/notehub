@@ -10,6 +10,7 @@
     { <div class="admin-alert success">@status</div> }
     <h2>Advertisement placements</h2>
     <p>Use placeholders until a real Google AdSense publisher account is provided. Never enter fake IDs.</p>
+    <p class="gateway-status missing">Placements render only when the server's <code>Ads__ServingEnabled</code> setting is true. Keep it false until Google approves this site, the Privacy Policy is accurate, and any required consent setup is ready. For personalized ads in the EEA, UK, or Switzerland, configure a Google-certified TCF consent management platform in AdSense first.</p>
     @foreach (var placement in placements)
     {
         var setting = Model.FirstOrDefault(x => x.Placement == placement);

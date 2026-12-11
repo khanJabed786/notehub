@@ -36,7 +36,7 @@
             {
                 <article class="note-review-item">
                     <div class="note-review-details">
-                        <p class="tag">@note.Branch.Name · Semester @note.Semester.Number · @note.Subject.Name</p>
+                        <p class="tag">@note.Branch.Name · Semester @note.Semester.Number · @note.Subject.Name@if (note.IsPreviousYearQuestion) { <span> · PYQ · @note.ExamYear</span> }</p>
                         <h3>@note.Title</h3>
                         <p>@note.Description</p>
                         <span class="note-review-status">
@@ -47,7 +47,7 @@
                             <div class="submission-file-links">
                                 @foreach (var file in note.Attachments.OrderBy(x => x.SortOrder))
                                 {
-                                    <a href="/Admin/Notes/@note.Id/Files/@file.Id" target="_blank" rel="noopener">@file.OriginalFileName</a>
+                                    <a href="/Admin/Notes/@note.Id/Files/@file.Id" target="_blank" rel="noopener">@(file.IsSolution ? "Solution: " : null)@file.OriginalFileName</a>
                                 }
                             </div>
                         }

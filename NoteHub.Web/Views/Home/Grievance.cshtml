@@ -1,0 +1,39 @@
+@{
+    Layout = "_Layout";
+    ViewData["Title"] = "Grievance Redressal";
+    var officerEmail = ViewBag.GrievanceEmail as string;
+}
+<main class="catalog-shell legal-page">
+    <header class="catalog-header">
+        <p class="eyebrow">Support and complaints</p>
+        <h1>Grievance Redressal</h1>
+        <p>Use this page to report a concern about NoteHub content, privacy, payments, or site conduct.</p>
+    </header>
+    <section class="submission-form">
+        <h2>Grievance contact</h2>
+        <dl>
+            <dt>Operator</dt>
+            <dd>@(ViewBag.OperatorName as string ?? "Not yet configured")</dd>
+            <dt>Grievance officer</dt>
+            <dd>@(ViewBag.GrievanceOfficerName as string ?? "Not yet configured")</dd>
+            <dt>Email</dt>
+            <dd>
+                @if (!string.IsNullOrWhiteSpace(officerEmail))
+                {
+                    <a href="mailto:@officerEmail">@officerEmail</a>
+                }
+                else
+                {
+                    <a href="mailto:notehub365@gmail.com">notehub365@gmail.com</a>
+                    <span> (general contact; formal officer details still need configuration)</span>
+                }
+            </dd>
+            <dt>Postal address</dt>
+            <dd>@(ViewBag.GrievanceAddress as string ?? ViewBag.PostalAddress as string ?? "Not yet configured")</dd>
+        </dl>
+        <h2>What to include</h2>
+        <p>Send the relevant page or note URL, a clear description, the date of the issue, and information that supports your report. For copyright reports, explain your authority to make the report. Do not send passwords, one-time codes, payment PINs, or unrelated sensitive information.</p>
+        <p>Where the Information Technology Rules apply to an intermediary grievance, they provide for acknowledgement within 24 hours and resolution within 15 days; some kinds of content reports can have shorter statutory timelines. The designated officer must monitor this contact channel and follow the current rules.</p>
+        <p>See the official <a href="https://www.meity.gov.in/documents/act-and-policies/information-technology-intermediary-guidelines-and-digital-media-ethics-code-rules-2021-it-rules-2021-IjM5QjMtQWa" rel="noopener">MeitY Information Technology Rules</a>. Do not treat this page as confirmation of legal compliance: applicability and required procedures depend on the service and must be confirmed by the operator with qualified Indian counsel.</p>
+    </section>
+</main>

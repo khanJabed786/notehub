@@ -15,6 +15,9 @@ public sealed record NoteDetailDto(
     long PurchaseCount,
     DateTime CreatedAtUtc,
     bool HasPdf,
+    bool IsPreviousYearQuestion,
+    string? ExamName,
+    int? ExamYear,
     IReadOnlyList<NoteAttachmentDto> Attachments);
 
 public sealed record NoteAttachmentDto(
@@ -22,4 +25,5 @@ public sealed record NoteAttachmentDto(
     string OriginalFileName,
     string ContentType,
     int SortOrder,
-    bool IsPrimaryPdf);
+    bool IsPrimaryPdf,
+    bool IsSolution);

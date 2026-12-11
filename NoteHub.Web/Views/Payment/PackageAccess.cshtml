@@ -41,7 +41,7 @@
                         {
                             <form method="post" action="/payment/package-download/@Model.PurchaseId/@item.NoteId/files/@file.Id">
                                 @Html.AntiForgeryToken()
-                                <button type="submit">Download @file.OriginalFileName</button>
+                                <button type="submit">Download @(file.IsSolution ? "solution: " : null)@file.OriginalFileName</button>
                             </form>
                         }
                     }

@@ -91,7 +91,7 @@ public sealed class PublicFeedbackViewModel
     public string Email { get; set; } = "";
 }
 
-public sealed class AdminNoteEditViewModel
+public sealed class AdminNoteEditViewModel : IValidatableObject
 {
     [Required, StringLength(200)]
     public string Title { get; set; } = "";
@@ -117,14 +117,25 @@ public sealed class AdminNoteEditViewModel
     public bool IsDownloadable { get; set; }
     public bool IsVerified { get; set; }
     public bool IsPublished { get; set; }
+    public bool IsPreviousYearQuestion { get; set; }
+    [StringLength(120)]
+    public string? ExamName { get; set; }
+    [Range(1950, 2100)]
+    public int? ExamYear { get; set; }
     public IFormFile? Pdf { get; set; }
     public List<IFormFile> Files { get; set; } = [];
+    public IFormFile? SolutionFile { get; set; }
+    public bool RemoveSolution { get; set; }
     public IFormFile? UpiQrImage { get; set; }
     public bool RemoveUpiQrImage { get; set; }
     public string? CurrentUpiQrImagePath { get; set; }
     public IReadOnlyList<NoteAttachment> CurrentAttachments { get; set; } = Array.Empty<NoteAttachment>();
     public IReadOnlyList<Branch> Branches { get; set; } = Array.Empty<Branch>();
     public IReadOnlyList<Semester> Semesters { get; set; } = Array.Empty<Semester>();
+
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext) =>
+        PreviousYearQuestionMetadataValidation.Validate(
+            IsPreviousYearQuestion, ExamName, ExamYear, SolutionFile);
 }
 
 public sealed class BranchManagementViewModel

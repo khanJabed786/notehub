@@ -41,6 +41,53 @@ public sealed class CatalogController(
         return View(model);
     }
 
+    [HttpGet("/pyq")]
+    public async Task<IActionResult> PreviousYearQuestions(
+        string? q,
+        int? year,
+        CancellationToken cancellationToken)
+    {
+        var query = db.Notes.AsNoTracking()
+            .Include(x => x.Branch)
+            .Include(x => x.Semester)
+            .Include(x => x.Subject)
+            .Include(x => x.Attachments)
+            .Where(x => x.IsPreviousYearQuestion && x.IsPublished && x.Branch.IsActive &&
+                x.Semester.IsActive && x.Subject.IsActive);
+        if (year.HasValue)
+        {
+            query = query.Where(x => x.ExamYear == year.Value);
+        }
+        if (!string.IsNullOrWhiteSpace(q))
+        {
+            var term = q.Trim();
+            if (term.Length > 100)
+            {
+                term = term[..100];
+            }
+            query = query.Where(x =>
+                EF.Functions.ILike(x.Title, $"%{term}%") ||
+                EF.Functions.ILike(x.ExamName!, $"%{term}%") ||
+                EF.Functions.ILike(x.Subject.Name, $"%{term}%"));
+        }
+
+        ViewBag.Query = q;
+        ViewBag.Year = year;
+        ViewBag.Years = await db.Notes.AsNoTracking()
+            .Where(x => x.IsPreviousYearQuestion && x.IsPublished && x.ExamYear.HasValue)
+            .Select(x => x.ExamYear!.Value)
+            .Distinct()
+            .OrderByDescending(x => x)
+            .ToListAsync(cancellationToken);
+        ViewData["Title"] = "Previous Year Questions";
+        return View(await query
+            .OrderByDescending(x => x.ExamYear)
+            .ThenBy(x => x.ExamName)
+            .ThenByDescending(x => x.CreatedAtUtc)
+            .Take(60)
+            .ToListAsync(cancellationToken));
+    }
+
     [HttpGet("/branches")]
     public async Task<IActionResult> Branches(CancellationToken cancellationToken)
     {
@@ -167,6 +214,10 @@ public sealed class CatalogController(
         if (attachment is null || !await storage.ExistsAsync(attachment.StoredPath, cancellationToken))
         {
             return NotFound();
+        }
+        if (attachment.IsSolution && (!note.IsDownloadable || note.DownloadPrice > 0))
+        {
+            return Forbid();
         }
         var canPreview = UploadFileFormatValidator.IsInlinePreviewAllowed(attachment.ContentType);
         var isAttachmentDownload = download || !canPreview;

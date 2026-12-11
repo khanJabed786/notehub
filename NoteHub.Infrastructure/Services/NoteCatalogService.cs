@@ -185,9 +185,13 @@ public sealed class NoteCatalogService(NoteHubDbContext db) : INoteCatalogServic
                     x.DownloadPrice, x.IsDownloadable, x.ViewCount, x.PurchaseCount,
                     x.CreatedAtUtc,
                     x.PrivatePdfPath != null,
+                    x.IsPreviousYearQuestion,
+                    x.ExamName,
+                    x.ExamYear,
                     x.Attachments.OrderBy(file => file.SortOrder)
                         .Select(file => new NoteAttachmentDto(
-                            file.Id, file.OriginalFileName, file.ContentType, file.SortOrder, file.IsPrimaryPdf))
+                            file.Id, file.OriginalFileName, file.ContentType, file.SortOrder, file.IsPrimaryPdf,
+                            file.IsSolution))
                         .ToList()))
                 .FirstOrDefaultAsync(cancellationToken);
         }

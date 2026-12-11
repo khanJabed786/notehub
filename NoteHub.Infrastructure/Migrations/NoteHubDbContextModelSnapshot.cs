@@ -798,7 +798,17 @@ namespace NoteHub.Infrastructure.Migrations
                         .HasPrecision(10, 2)
                         .HasColumnType("numeric(10,2)");
 
+                    b.Property<string>("ExamName")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<int?>("ExamYear")
+                        .HasColumnType("integer");
+
                     b.Property<bool>("IsDownloadable")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsPreviousYearQuestion")
                         .HasColumnType("boolean");
 
                     b.Property<bool>("IsPublished")
@@ -865,6 +875,8 @@ namespace NoteHub.Infrastructure.Migrations
                         {
                             t.HasCheckConstraint("CK_Notes_DownloadPrice", "\"DownloadPrice\" >= 0");
 
+                            t.HasCheckConstraint("CK_Notes_PreviousYearQuestionMetadata", "NOT \"IsPreviousYearQuestion\" OR (length(trim(\"ExamName\")) > 0 AND \"ExamYear\" BETWEEN 1950 AND 2100)");
+
                             t.HasCheckConstraint("CK_Notes_PublishedRequiresVerification", "NOT \"IsPublished\" OR \"IsVerified\"");
                         });
                 });
@@ -881,6 +893,9 @@ namespace NoteHub.Infrastructure.Migrations
                         .HasColumnType("character varying(150)");
 
                     b.Property<bool>("IsPrimaryPdf")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsSolution")
                         .HasColumnType("boolean");
 
                     b.Property<Guid>("NoteId")

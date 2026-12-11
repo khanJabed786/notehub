@@ -34,6 +34,21 @@
         <label><input asp-for="IsDownloadable" /> Allow downloads</label>
         <label><input asp-for="IsVerified" /> Verified</label>
         <label><input asp-for="IsPublished" /> Published</label>
+        <h3>Previous year question paper</h3>
+        <label><input asp-for="IsPreviousYearQuestion" /> List this material in PYQs</label>
+        <label asp-for="ExamName">Exam / board name</label>
+        <input asp-for="ExamName" maxlength="120" placeholder="e.g. University semester examination" />
+        <span asp-validation-for="ExamName" class="field-validation-error"></span>
+        <label asp-for="ExamYear">Exam year</label>
+        <input asp-for="ExamYear" type="number" min="1950" max="2100" />
+        <span asp-validation-for="ExamYear" class="field-validation-error"></span>
+        <label asp-for="SolutionFile">Add or replace solution PDF</label>
+        <input asp-for="SolutionFile" type="file" accept=".pdf,application/pdf" />
+        <span asp-validation-for="SolutionFile" class="field-validation-error"></span>
+        @if (Model.CurrentAttachments.Any(x => x.IsSolution))
+        {
+            <label><input asp-for="RemoveSolution" /> Remove the current solution file</label>
+        }
         <h3>Optional UPI payment details for this note</h3>
         <p class="muted">These details are shown only when a buyer selects UPI. Leave UPI ID blank to use the site-wide ID from Payments. A note-specific QR image replaces the site-wide QR for this note.</p>
         <label asp-for="UpiId">UPI ID override (optional)</label>
@@ -52,7 +67,7 @@
             <ul class="current-attachment-list">
                 @foreach (var file in Model.CurrentAttachments)
                 {
-                    <li><a href="/Admin/Notes/@ViewBag.NoteId/Files/@file.Id" target="_blank" rel="noopener">@file.OriginalFileName</a></li>
+                    <li>@(file.IsSolution ? "Solution: " : null)<a href="/Admin/Notes/@ViewBag.NoteId/Files/@file.Id" target="_blank" rel="noopener">@file.OriginalFileName</a></li>
                 }
             </ul>
         }

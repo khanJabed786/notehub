@@ -27,8 +27,17 @@
             <div class="note-detail-intro">
                 <div class="note-detail-heading">
                     <p class="note-branch-pill">@Model.BranchName - Semester @Model.SemesterNumber</p>
-                    <h1>@Model.SubjectName <span>Notes</span></h1>
-                    <p class="note-description">Study notes, reference material, and important topics for @Model.BranchName Semester @Model.SemesterNumber - @Model.SubjectName.</p>
+                    <h1>@(Model.IsPreviousYearQuestion ? "Previous Year Question" : Model.SubjectName) <span>@(Model.IsPreviousYearQuestion ? "Paper" : "Notes")</span></h1>
+                    <p class="note-description">
+                        @if (Model.IsPreviousYearQuestion)
+                        {
+                            <span>@Model.ExamName · @Model.ExamYear · @Model.BranchName Semester @Model.SemesterNumber · @Model.SubjectName</span>
+                        }
+                        else
+                        {
+                            <span>Study notes, reference material, and important topics for @Model.BranchName Semester @Model.SemesterNumber - @Model.SubjectName.</span>
+                        }
+                    </p>
                 </div>
                 <div class="study-illustration" aria-hidden="true">
                     <svg viewBox="0 0 300 230" role="presentation">
@@ -115,8 +124,13 @@
                 @foreach (var file in Model.Attachments.OrderBy(x => x.SortOrder))
                 {
                     var fileUrl = $"/notes/{Model.Id}/files/{file.Id}";
+                    var solutionVisible = !file.IsSolution || (!paid && Model.IsDownloadable);
                     <article class="attachment-card">
-                        @if (file.ContentType.StartsWith("image/", StringComparison.Ordinal))
+                        @if (file.IsSolution)
+                        {
+                            <p class="tag">Solution</p>
+                        }
+                        @if (solutionVisible && file.ContentType.StartsWith("image/", StringComparison.Ordinal))
                         {
                             <a class="attachment-image-frame" href="@fileUrl" target="_blank" rel="noopener">
                                 <img src="@fileUrl" alt="@file.OriginalFileName" loading="lazy" />
@@ -127,18 +141,26 @@
                             <div class="attachment-file-icon">@System.IO.Path.GetExtension(file.OriginalFileName).TrimStart('.').ToUpperInvariant()</div>
                         }
                         <h3>@file.OriginalFileName</h3>
-                        @if (file.ContentType == "application/pdf")
+                        @if (solutionVisible && file.ContentType == "application/pdf")
                         {
                             <a href="@fileUrl" target="_blank" rel="noopener">Open PDF preview</a>
                         }
-                        else if (!file.ContentType.StartsWith("image/", StringComparison.Ordinal) &&
+                        else if (solutionVisible && !file.ContentType.StartsWith("image/", StringComparison.Ordinal) &&
                             !paid && Model.IsDownloadable)
                         {
                             <a href="@fileUrl">Open / download</a>
                         }
-                        @if (!paid && Model.IsDownloadable)
+                        @if (solutionVisible && !paid && Model.IsDownloadable)
                         {
                             <a href="@(fileUrl + "?download=true")">Download file</a>
+                        }
+                        else if (file.IsSolution && paid && Model.IsDownloadable)
+                        {
+                            <span class="muted">Solution included with purchase</span>
+                        }
+                        else if (!solutionVisible)
+                        {
+                            <span class="muted">Solution download is unavailable for this note.</span>
                         }
                         else if (paid && Model.IsDownloadable)
                         {

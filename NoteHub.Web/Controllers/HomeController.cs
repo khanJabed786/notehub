@@ -10,10 +10,12 @@ namespace NoteHub.Web.Controllers;
 public class HomeController : Controller
 {
     private readonly NoteHubDbContext _db;
+    private readonly IConfiguration _configuration;
 
-    public HomeController(NoteHubDbContext db)
+    public HomeController(NoteHubDbContext db, IConfiguration configuration)
     {
         _db = db;
+        _configuration = configuration;
     }
 
     public async Task<IActionResult> Index()
@@ -72,6 +74,7 @@ public class HomeController : Controller
 
     public IActionResult Privacy()
     {
+        SetLegalContactDetails();
         return View();
     }
 
@@ -79,7 +82,19 @@ public class HomeController : Controller
     public IActionResult About() => View();
 
     [HttpGet("/contact")]
-    public IActionResult Contact() => View();
+    public IActionResult Contact()
+    {
+        SetLegalContactDetails();
+        return View();
+    }
+
+    [HttpGet("/grievance")]
+    public IActionResult Grievance()
+    {
+        SetLegalContactDetails();
+        ViewData["Title"] = "Grievance Redressal";
+        return View();
+    }
 
     [HttpGet("/pricing")]
     public IActionResult Pricing() => Redirect("/packages");
@@ -88,7 +103,11 @@ public class HomeController : Controller
     public IActionResult FAQ() => View();
 
     [HttpGet("/terms")]
-    public IActionResult Terms() => View();
+    public IActionResult Terms()
+    {
+        SetLegalContactDetails();
+        return View();
+    }
 
     [HttpGet("/refund-policy")]
     public IActionResult RefundPolicy() => View();
@@ -108,5 +127,14 @@ public class HomeController : Controller
     public IActionResult Error()
     {
         return View(new ErrorViewModel { RequestId = Activity.Current?.Id ?? HttpContext.TraceIdentifier });
+    }
+
+    private void SetLegalContactDetails()
+    {
+        ViewBag.OperatorName = _configuration["Legal:OperatorName"];
+        ViewBag.PostalAddress = _configuration["Legal:PostalAddress"];
+        ViewBag.GrievanceOfficerName = _configuration["Legal:GrievanceOfficerName"];
+        ViewBag.GrievanceEmail = _configuration["Legal:GrievanceEmail"];
+        ViewBag.GrievanceAddress = _configuration["Legal:GrievanceAddress"];
     }
 }

@@ -11,5 +11,6 @@ public sealed class NoteAttachment
     public long SizeBytes { get; set; }
     public int SortOrder { get; set; }
     public bool IsPrimaryPdf { get; set; }
+    public bool IsSolution { get; set; }
     public Note Note { get; set; } = null!;
 }

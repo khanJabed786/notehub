@@ -50,6 +50,8 @@ Public user submissions use Cloudinary; administrator-owned uploads use private 
 - Branch catalogue: `/branches`
 - Subject catalogue: `/subjects`
 - Published note detail: `/notes/{id}`
+- Previous year question papers: `/pyq` (search by exam/subject and year)
+- Admins can classify uploads as PYQs, maintain exam/year details, attach solution PDFs, and publish them through the existing verification flow.
 
 Detail pages expose only published notes and keep private PDF paths off public responses.
 
@@ -91,7 +93,7 @@ Ads are displayed only for enabled placements with a valid AdSense publisher ID 
 
 ## Production storage and deployment
 
-See [DEPLOYMENT.md](./DEPLOYMENT.md) for the MonsterASP + Cloudflare Pages proxy setup, Neon PostgreSQL configuration, Cloudinary/R2 secrets, migrations, and backup requirements. A newly created production database does not automatically include local records or local PDF files.
+See [DEPLOYMENT.md](./DEPLOYMENT.md) for the Azure App Service + Cloudflare Pages setup, Neon PostgreSQL configuration, Cloudinary/R2 secrets, migrations, legal-contact configuration, and backup requirements. A newly created production database does not automatically include local records or local PDF files.
 
 ## Prerequisites
 
