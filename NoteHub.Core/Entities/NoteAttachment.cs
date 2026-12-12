@@ -9,6 +9,7 @@ public sealed class NoteAttachment
     public required string StoredPath { get; set; }
     public required string Sha256 { get; set; }
     public long SizeBytes { get; set; }
+    public string? UploadedByUserId { get; set; }
     public int SortOrder { get; set; }
     public bool IsPrimaryPdf { get; set; }
     public bool IsSolution { get; set; }

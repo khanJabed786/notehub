@@ -25,6 +25,7 @@ public sealed class UploadController(
     {
         ViewData["Title"] = "Single Upload";
         ViewBag.R2StorageConfigured = storage.IsR2Configured;
+        ViewBag.R2UploadEnabled = await storage.IsR2UploadEnabledAsync(cancellationToken);
         ViewBag.Branches = await db.Branches.AsNoTracking().Where(x => x.IsActive).OrderBy(x => x.DisplayOrder).ToListAsync(cancellationToken);
         ViewBag.Semesters = await db.Semesters.AsNoTracking().Include(x => x.Branch)
             .Where(x => x.IsActive && x.Branch.IsActive).OrderBy(x => x.Number).ToListAsync(cancellationToken);
@@ -36,9 +37,9 @@ public sealed class UploadController(
     [RequestSizeLimit(90 * 1024 * 1024)]
     public async Task<IActionResult> Upload(AdminUploadViewModel model, CancellationToken cancellationToken)
     {
-        if (!storage.IsR2Configured)
+        if (!storage.IsR2Configured || !await storage.IsR2UploadEnabledAsync(cancellationToken))
         {
-            ModelState.AddModelError(nameof(model.Files), "Admin uploads are paused until Cloudflare R2 is configured.");
+            ModelState.AddModelError(nameof(model.Files), "Admin uploads are paused because Cloudflare R2 is not configured or has been disabled in the admin dashboard.");
         }
         if (model.Files.Count == 0)
         {
@@ -48,6 +49,7 @@ public sealed class UploadController(
         {
             ViewData["Title"] = "Single Upload";
             ViewBag.R2StorageConfigured = storage.IsR2Configured;
+            ViewBag.R2UploadEnabled = await storage.IsR2UploadEnabledAsync(cancellationToken);
             ViewBag.Branches = await db.Branches.AsNoTracking().Where(x => x.IsActive).ToListAsync(cancellationToken);
             ViewBag.Semesters = await db.Semesters.AsNoTracking().Include(x => x.Branch)
                 .Where(x => x.IsActive && x.Branch.IsActive).ToListAsync(cancellationToken);
@@ -143,6 +145,7 @@ public sealed class UploadController(
             StoredPath = file.StoredPath,
             Sha256 = file.Sha256,
             SizeBytes = file.SizeBytes,
+            UploadedByUserId = userManagerId(),
             SortOrder = file.SortOrder,
             IsPrimaryPdf = file.IsPrimaryPdf
         }).ToList();
@@ -158,6 +161,7 @@ public sealed class UploadController(
                     StoredPath = file.StoredPath,
                     Sha256 = file.Sha256,
                     SizeBytes = file.SizeBytes,
+                    UploadedByUserId = userManagerId(),
                     SortOrder = note.Attachments.Count,
                     IsSolution = true
                 });
@@ -310,6 +314,7 @@ public sealed class UploadController(
             StoredPath = file.StoredPath,
             Sha256 = file.Sha256,
             SizeBytes = file.SizeBytes,
+            UploadedByUserId = userManagerId(),
             SortOrder = file.SortOrder,
             IsPrimaryPdf = file.IsPrimaryPdf
         }).ToList();
@@ -347,6 +352,7 @@ public sealed class UploadController(
     {
         ViewData["Title"] = "Bulk Upload";
         ViewBag.R2StorageConfigured = storage.IsR2Configured;
+        ViewBag.R2UploadEnabled = await storage.IsR2UploadEnabledAsync(cancellationToken);
         return View(await LoadBulkUploadOptionsAsync(new BulkUploadViewModel(), cancellationToken));
     }
 
@@ -355,9 +361,9 @@ public sealed class UploadController(
     [RequestSizeLimit(110 * 1024 * 1024)]
     public async Task<IActionResult> BulkUpload(BulkUploadViewModel model, CancellationToken cancellationToken)
     {
-        if (!storage.IsR2Configured)
+        if (!storage.IsR2Configured || !await storage.IsR2UploadEnabledAsync(cancellationToken))
         {
-            ModelState.AddModelError(nameof(model.Files), "Admin uploads are paused until Cloudflare R2 is configured.");
+            ModelState.AddModelError(nameof(model.Files), "Admin uploads are paused because Cloudflare R2 is not configured or has been disabled in the admin dashboard.");
         }
         if (model.Files.Count == 0)
         {
@@ -448,6 +454,17 @@ public sealed class UploadController(
                         CreatedAtUtc = now,
                         UpdatedAtUtc = now
                     };
+                    note.Attachments.Add(new NoteAttachment
+                    {
+                        Id = Guid.NewGuid(),
+                        OriginalFileName = Path.GetFileName(file.FileName),
+                        ContentType = "application/pdf",
+                        StoredPath = validation.StoredPath!,
+                        Sha256 = validation.Sha256!,
+                        SizeBytes = file.Length,
+                        UploadedByUserId = userManagerId(),
+                        IsPrimaryPdf = true
+                    });
                     db.Notes.Add(note);
                     item.NoteId = note.Id;
                     batch.CompletedItems++;
@@ -473,6 +490,7 @@ public sealed class UploadController(
     {
         ViewData["Title"] = "Single Upload";
         ViewBag.R2StorageConfigured = storage.IsR2Configured;
+        ViewBag.R2UploadEnabled = await storage.IsR2UploadEnabledAsync(cancellationToken);
         ViewBag.Branches = await db.Branches.AsNoTracking().Where(x => x.IsActive).OrderBy(x => x.DisplayOrder).ToListAsync(cancellationToken);
         ViewBag.Semesters = await db.Semesters.AsNoTracking().Include(x => x.Branch)
             .Where(x => x.IsActive && x.Branch.IsActive).OrderBy(x => x.Number).ToListAsync(cancellationToken);
@@ -481,6 +499,7 @@ public sealed class UploadController(
     private async Task<BulkUploadViewModel> LoadBulkUploadOptionsAsync(BulkUploadViewModel model, CancellationToken cancellationToken)
     {
         ViewBag.R2StorageConfigured = storage.IsR2Configured;
+        ViewBag.R2UploadEnabled = await storage.IsR2UploadEnabledAsync(cancellationToken);
         model.Branches = await db.Branches.AsNoTracking().Where(x => x.IsActive).OrderBy(x => x.DisplayOrder).ToListAsync(cancellationToken);
         model.Semesters = await db.Semesters.AsNoTracking().Include(x => x.Branch)
             .Where(x => x.IsActive && x.Branch.IsActive).OrderBy(x => x.Number).ToListAsync(cancellationToken);

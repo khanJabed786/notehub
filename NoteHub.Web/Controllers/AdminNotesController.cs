@@ -295,9 +295,10 @@ public sealed class AdminNotesController(
                 }
                 if (uploads.Count > 0)
                 {
-                    if (!pdfStorage.IsR2Configured)
+                    if (!pdfStorage.IsR2Configured ||
+                        !await pdfStorage.IsR2UploadEnabledAsync(cancellationToken))
                     {
-                        ModelState.AddModelError(nameof(model.Files), "Admin uploads are paused until Cloudflare R2 is configured.");
+                        ModelState.AddModelError(nameof(model.Files), "Admin uploads are paused because Cloudflare R2 is not configured or has been disabled in the admin dashboard.");
                     }
                     else
                     {
@@ -314,10 +315,11 @@ public sealed class AdminNotesController(
                 }
                 if (model.SolutionFile is { Length: > 0 })
                 {
-                    if (!pdfStorage.IsR2Configured)
+                    if (!pdfStorage.IsR2Configured ||
+                        !await pdfStorage.IsR2UploadEnabledAsync(cancellationToken))
                     {
                         ModelState.AddModelError(nameof(model.SolutionFile),
-                            "Admin uploads are paused until Cloudflare R2 is configured.");
+                            "Admin uploads are paused because Cloudflare R2 is not configured or has been disabled in the admin dashboard.");
                     }
                     else
                     {
@@ -390,6 +392,7 @@ public sealed class AdminNotesController(
                                 StoredPath = file.StoredPath,
                                 Sha256 = file.Sha256,
                                 SizeBytes = file.SizeBytes,
+                                UploadedByUserId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value,
                                 SortOrder = note.Attachments.Count,
                                 IsPrimaryPdf = file.IsPrimaryPdf
                             });
@@ -407,6 +410,7 @@ public sealed class AdminNotesController(
                                 StoredPath = file.StoredPath,
                                 Sha256 = file.Sha256,
                                 SizeBytes = file.SizeBytes,
+                                UploadedByUserId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value,
                                 SortOrder = note.Attachments.Count,
                                 IsSolution = true
                             });
@@ -546,6 +550,7 @@ public sealed class AdminNotesController(
     private async Task LoadEditOptionsAsync(AdminNoteEditViewModel model, CancellationToken cancellationToken)
     {
         ViewBag.R2StorageConfigured = pdfStorage.IsR2Configured;
+        ViewBag.R2UploadEnabled = await pdfStorage.IsR2UploadEnabledAsync(cancellationToken);
         model.Branches = await db.Branches.AsNoTracking().Where(x => x.IsActive)
             .OrderBy(x => x.DisplayOrder).ToListAsync(cancellationToken);
         model.Semesters = await db.Semesters.AsNoTracking().Include(x => x.Branch)

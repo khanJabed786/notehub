@@ -6,6 +6,10 @@
 {
     <div class="admin-alert success">@status</div>
 }
+@if (TempData["ErrorMessage"] is string error)
+{
+    <div class="admin-alert error">@error</div>
+}
 
 <div class="admin-stat-grid">
     <article><span>Total Notes</span><strong>@ViewBag.TotalNotes</strong></article>
@@ -19,6 +23,62 @@
     <article><span>Reading Sessions</span><strong>@ViewBag.ReadingSessions</strong></article>
     <article><span>Downloads</span><strong>@ViewBag.Downloads</strong></article>
 </div>
+
+<section class="admin-panel">
+    <div class="admin-panel-heading">
+        <h2>Cloudflare R2 storage</h2>
+        @if (ViewBag.R2StorageConfigured is true)
+        {
+            <span class="gateway-status @(ViewBag.R2UploadEnabled is true ? "ready" : "missing")">
+                @(ViewBag.R2UploadEnabled is true ? "New uploads enabled" : "New uploads paused")
+            </span>
+        }
+        else
+        {
+            <span class="gateway-status missing">Credentials not configured</span>
+        }
+    </div>
+    <p>
+        Tracked NoteHub files:
+        <strong>@ViewBag.R2StorageFileCount</strong> files,
+        <strong>@(((long)ViewBag.R2StorageTotalBytes / 1024d / 1024d).ToString("N2")) MB</strong>.
+    </p>
+    <p class="muted">
+        Usage is based on NoteHub file records. Older uploads without uploader tracking appear as unknown;
+        objects added outside NoteHub are not included. Pausing R2 blocks new admin uploads but keeps existing files available.
+    </p>
+    <form method="post" action="/Admin/Storage/R2">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="enabled" value="@(ViewBag.R2UploadEnabled is true ? "false" : "true")" />
+        <button type="submit" disabled="@(ViewBag.R2StorageConfigured is not true && ViewBag.R2UploadEnabled is not true)">
+            @(ViewBag.R2StorageConfigured is not true
+                ? "Configure R2 credentials to enable uploads"
+                : ViewBag.R2UploadEnabled is true ? "Pause new R2 uploads" : "Enable R2 uploads")
+        </button>
+    </form>
+
+    <h3>Storage by uploader</h3>
+    @{
+        var r2Rows = (IReadOnlyList<NoteHub.Web.ViewModels.AdminR2StorageUsageRow>)ViewBag.R2StorageRows;
+    }
+    @if (r2Rows.Count == 0)
+    {
+        <p class="empty-state">No R2 files are tracked yet.</p>
+    }
+    else
+    {
+        <div class="audit-table">
+            @foreach (var row in r2Rows)
+            {
+                <div>
+                    <strong>@row.Uploader</strong>
+                    <span>@row.FileCount file(s)</span>
+                    <span>@((row.SizeBytes / 1024d / 1024d).ToString("N2")) MB</span>
+                </div>
+            }
+        </div>
+    }
+</section>
 
 <section class="admin-panel">
     <div class="admin-panel-heading">

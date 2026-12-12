@@ -22,6 +22,7 @@ public sealed class AdminController(
     RoleManager<IdentityRole> roleManager,
     NoteHubDbContext db,
     IAuditLogService auditLogs,
+    IPdfStorageService pdfStorage,
     IWebHostEnvironment environment,
     IConfiguration configuration,
     IPurchaseEmailSender emailSender) : Controller
@@ -58,8 +59,77 @@ public sealed class AdminController(
             .OrderByDescending(x => x.CreatedAtUtc)
             .Take(8)
             .ToListAsync(cancellationToken);
+        var r2Usage = await db.NoteAttachments.AsNoTracking()
+            .Where(x => x.StoredPath.StartsWith("r2:"))
+            .GroupBy(x => x.UploadedByUserId)
+            .Select(group => new
+            {
+                UploaderId = group.Key,
+                FileCount = group.Count(),
+                SizeBytes = group.Sum(x => x.SizeBytes)
+            })
+            .OrderByDescending(x => x.SizeBytes)
+            .ToListAsync(cancellationToken);
+        var uploaderIds = r2Usage.Where(x => x.UploaderId != null)
+            .Select(x => x.UploaderId!)
+            .Distinct()
+            .ToList();
+        var uploaderNames = await userManager.Users
+            .Where(x => uploaderIds.Contains(x.Id))
+            .ToDictionaryAsync(x => x.Id, x => x.Email ?? x.UserName ?? "Admin", cancellationToken);
+        var r2Rows = r2Usage.Select(x => new AdminR2StorageUsageRow(
+            x.UploaderId is null
+                ? "Legacy / unknown uploader"
+                : uploaderNames.GetValueOrDefault(x.UploaderId, "Deleted or unknown admin"),
+            x.FileCount,
+            x.SizeBytes)).ToList();
+        var legacyR2Notes = db.Notes.AsNoTracking()
+            .Where(x => x.PrivatePdfPath != null && x.PrivatePdfPath.StartsWith("r2:") &&
+                !db.NoteAttachments.Any(attachment => attachment.StoredPath == x.PrivatePdfPath));
+        var legacyFileCount = await legacyR2Notes.CountAsync(cancellationToken);
+        if (legacyFileCount > 0)
+        {
+            var legacySizeBytes = await legacyR2Notes.SumAsync(x => x.PdfSizeBytes, cancellationToken);
+            r2Rows.Add(new AdminR2StorageUsageRow("Legacy / unknown uploader", legacyFileCount, legacySizeBytes));
+        }
+        ViewBag.R2StorageRows = r2Rows;
+        ViewBag.R2StorageTotalBytes = r2Rows.Sum(x => x.SizeBytes);
+        ViewBag.R2StorageFileCount = r2Rows.Sum(x => x.FileCount);
+        ViewBag.R2StorageConfigured = pdfStorage.IsR2Configured;
+        ViewBag.R2UploadEnabled = await pdfStorage.IsR2UploadEnabledAsync(cancellationToken);
         ViewData["Title"] = "Dashboard";
         return View();
+    }
+
+    [Authorize(Roles = "Admin")]
+    [HttpPost("Storage/R2")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> SaveR2StorageSettings(bool enabled, CancellationToken cancellationToken)
+    {
+        if (enabled && !pdfStorage.IsR2Configured)
+        {
+            TempData["ErrorMessage"] =
+                "R2 uploads cannot be enabled until all Cloudflare R2 credentials and the bucket name are configured.";
+            return RedirectToAction(nameof(Dashboard));
+        }
+
+        await SetSiteSettingAsync(
+            PdfStorageService.R2UploadEnabledSettingKey,
+            enabled.ToString().ToLowerInvariant(),
+            cancellationToken);
+        await db.SaveChangesAsync(cancellationToken);
+        await auditLogs.WriteAsync(
+            enabled ? "R2UploadsEnabled" : "R2UploadsDisabled",
+            User.Identity?.Name,
+            "StorageProvider",
+            "CloudflareR2",
+            "Existing files are retained; this setting controls new admin uploads.",
+            HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            userManager.GetUserId(User));
+        TempData["StatusMessage"] = enabled
+            ? "Cloudflare R2 admin uploads enabled."
+            : "Cloudflare R2 admin uploads paused. Existing files remain available.";
+        return RedirectToAction(nameof(Dashboard));
     }
 
     [AllowAnonymous]
@@ -451,12 +521,12 @@ public sealed class AdminController(
             newQrPath = $"/payment-qr/{fileName}";
         }
 
-        await SetPaymentSettingAsync("Payment:UpiId", model.UpiId ?? "", cancellationToken);
-        await SetPaymentSettingAsync("Payment:FeeType", model.FeeType, cancellationToken);
-        await SetPaymentSettingAsync("Payment:FeeValue", model.FeeValue.ToString(CultureInfo.InvariantCulture), cancellationToken);
+        await SetSiteSettingAsync("Payment:UpiId", model.UpiId ?? "", cancellationToken);
+        await SetSiteSettingAsync("Payment:FeeType", model.FeeType, cancellationToken);
+        await SetSiteSettingAsync("Payment:FeeValue", model.FeeValue.ToString(CultureInfo.InvariantCulture), cancellationToken);
         if (newQrPath is not null)
         {
-            await SetPaymentSettingAsync("Payment:UpiQrImagePath", newQrPath, cancellationToken);
+            await SetSiteSettingAsync("Payment:UpiQrImagePath", newQrPath, cancellationToken);
         }
         await db.SaveChangesAsync(cancellationToken);
 
@@ -477,7 +547,7 @@ public sealed class AdminController(
         return RedirectToAction(nameof(Payments));
     }
 
-    private async Task SetPaymentSettingAsync(string key, string value, CancellationToken cancellationToken)
+    private async Task SetSiteSettingAsync(string key, string value, CancellationToken cancellationToken)
     {
         var setting = await db.SiteSettings.FirstOrDefaultAsync(x => x.Key == key, cancellationToken);
         if (setting is null)

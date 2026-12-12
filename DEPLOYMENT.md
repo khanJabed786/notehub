@@ -23,9 +23,9 @@
 
 Use environment variables in production. Never commit `.env`, secrets, private PDFs, or certificates.
 Cloudinary credentials must be set together. Outside Development, the application fails to start its PDF storage service unless all three Cloudinary settings are present. PDFs are uploaded as authenticated raw assets and are streamed through NoteHub after authorization. Do not change them to public assets.
-Public user submissions continue to use private Cloudinary storage. Administrator uploads use private Cloudflare R2 and are disabled until all four R2 settings above are present; the app never silently redirects admin files to Cloudinary. Existing files are read from the provider recorded in their stored path.
+Public user submissions continue to use private Cloudinary storage. Administrator uploads use private Cloudflare R2 only after all four R2 settings above are present and an admin enables uploads in `/Admin`. Uploads default to disabled, and the admin dashboard can pause new uploads without disabling access to existing files. The app never silently redirects admin files to Cloudinary. Existing files are read from the provider recorded in their stored path.
 
-Create an R2 bucket and an API token with only the object permissions the app needs for that bucket. Keep the token secret; never paste credentials into chat or commit them. No database migration or file move is required for this provider split.
+Create an R2 bucket and an API token with only the object permissions the app needs for that bucket. Keep the token secret; never paste credentials into chat or commit them. The dashboard reports tracked file sizes by uploading admin; legacy records without uploader IDs are grouped as unknown. These are database-recorded sizes, not a live Cloudflare bucket inventory, so out-of-band objects and orphaned files are not included.
 
 Paid downloads are watermarked on demand with the buyer email and `notehubmu.com`; stored originals are not modified. PDF, image (including animated GIF), DOCX, PPTX, and XLSX downloads retain their formats and receive watermarks. Legacy `.doc`, `.ppt`, and `.xls` files retain their formats but are not watermarked. Buyers with older purchases and no saved email must enter one on the access page before downloading.
 
@@ -38,7 +38,7 @@ The existing Vercel project runs the ASP.NET Core MVC app from this repository. 
 ### Cost and production limitations
 
 - Vercel Hobby is intended for personal, non-commercial use. Paid downloads, advertising revenue, or other commercial use may not be permitted on that plan; check the current Vercel terms and obtain an appropriate plan before enabling commercial activity.
-- Cloudflare R2 uses usage-based billing. If its subscription has been removed, do not reactivate it until the account's billing requirements and possible charges are understood. Without active R2 credentials, administrator R2 uploads remain unavailable; the app does not silently store those files in Cloudinary.
+- Cloudflare R2 has included monthly usage and usage-based overages. Review the current R2 pricing and billing page before activating it; the admin upload toggle pauses new NoteHub uploads but does not cancel the Cloudflare subscription or cap charges.
 - Free tiers and provider offers have quotas and can change. Do not promise zero cost, uninterrupted service, or production suitability.
 
 ### 1. Configure the Vercel project
@@ -46,7 +46,7 @@ The existing Vercel project runs the ASP.NET Core MVC app from this repository. 
 1. Use the existing Vercel project connected to this repository's `main` branch. The root `Dockerfile` builds and tests the .NET solution and publishes `NoteHub.Web`.
 2. In **Project Settings → Environment Variables**, set the required values from `.env.example` for the **Production** environment. Keep secrets in provider settings; never commit `.env` or paste credentials into chat.
 3. Set `Cloudflare__OriginProxySecret` as a Vercel Production secret. Set `NOTEHUB_ORIGIN=https://notehubmu.vercel.app` and the same value as `Cloudflare__OriginProxySecret` in the Cloudflare Pages Production settings under the encrypted secret name `NOTEHUB_EDGE_KEY`.
-4. Configure Neon, Cloudinary, email, Razorpay, legal-contact, and advertising settings as needed. Leave `Ads__ServingEnabled=false` until approval and consent requirements are met. Keep the four R2 settings unset until R2 is active and the bucket credentials have been created.
+4. Configure Neon, Cloudinary, email, Razorpay, legal-contact, and advertising settings as needed. Leave `Ads__ServingEnabled=false` until approval and consent requirements are met. Keep the four R2 settings unset until R2 is active and the bucket credentials have been created; after setting them, explicitly enable admin uploads in `/Admin`.
 5. Redeploy after changing environment variables. Verify the Vercel deployment directly and through the Cloudflare Pages address before connecting the public domain.
 
 Generate a random edge secret locally and enter it directly in both provider dashboards; do not put it in chat. For example, in PowerShell:
@@ -100,7 +100,7 @@ Cloudinary stores private PDFs as authenticated raw assets. Create and test a ba
 
 ## PYQ, privacy, and advertising launch checks
 
-- Apply the `AddPreviousYearQuestionSupport` migration before deploying this version. PYQs use the admin review/publish flow; question attachments and optional solutions remain in the admin-owned private R2 bucket.
+- Apply the `AddPreviousYearQuestionSupport` migration and then `AddR2UploaderTracking` before deploying this version. PYQs use the admin review/publish flow; question attachments and optional solutions remain in the admin-owned private R2 bucket.
 - Set truthful `Legal__*` values in `.env`. `/grievance` intentionally indicates when the operator/officer details are missing; it is not launch-ready until completed and verified.
 - Have qualified Indian counsel confirm NoteHub's status and duties under the latest IT Rules and phased DPDP Act/Rules commencement. The policy text is a plain-language draft, not a compliance guarantee.
 - Google AdSense approval is Google's decision. Keep placements disabled until approval and correct publisher/ads.txt settings. Configure a Google-certified TCF CMP in AdSense before serving personalized ads to EEA, UK, or Switzerland visitors.

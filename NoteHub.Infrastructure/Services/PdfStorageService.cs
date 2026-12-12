@@ -25,6 +25,7 @@ public sealed record StoredFileValidationResult(
 public interface IPdfStorageService
 {
     bool IsR2Configured { get; }
+    Task<bool> IsR2UploadEnabledAsync(CancellationToken cancellationToken = default);
     Task<PdfValidationResult> ValidateAndStoreAsync(
         IFormFile file,
         bool quarantine,
@@ -56,6 +57,7 @@ public sealed class PdfStorageService(
     IWebHostEnvironment environment,
     IHttpClientFactory httpClientFactory) : IPdfStorageService, IDisposable
 {
+    public const string R2UploadEnabledSettingKey = "Storage:AdminR2UploadsEnabled";
     private const long MaxFileBytes = 25 * 1024 * 1024;
     private const long MaxPdfBytes = MaxFileBytes;
     private const long MaxZipBytes = 100 * 1024 * 1024;
@@ -68,6 +70,24 @@ public sealed class PdfStorageService(
     private readonly AmazonS3Client? r2Client = CreateR2Client(configuration);
 
     public bool IsR2Configured => r2Client is not null && r2Settings is not null;
+
+    public async Task<bool> IsR2UploadEnabledAsync(CancellationToken cancellationToken = default)
+    {
+        var storedValue = await db.SiteSettings.AsNoTracking()
+            .Where(x => x.Key == R2UploadEnabledSettingKey)
+            .Select(x => x.Value)
+            .SingleOrDefaultAsync(cancellationToken);
+        if (storedValue is null)
+        {
+            return false;
+        }
+        if (!bool.TryParse(storedValue, out var enabled))
+        {
+            throw new InvalidOperationException(
+                $"The {R2UploadEnabledSettingKey} site setting must be either true or false.");
+        }
+        return enabled;
+    }
 
     public async Task<PdfValidationResult> ValidateAndStoreAsync(
         IFormFile file,
@@ -122,6 +142,10 @@ public sealed class PdfStorageService(
             {
                 throw new InvalidOperationException(
                     "Admin uploads require Cloudflare R2. Configure CloudflareR2:AccountId, AccessKeyId, SecretAccessKey, and BucketName.");
+            }
+            if (!await IsR2UploadEnabledAsync(cancellationToken))
+            {
+                throw new InvalidOperationException("Admin uploads to Cloudflare R2 are disabled in the admin dashboard.");
             }
 
             var extension = Path.GetExtension(file.FileName).ToLowerInvariant();

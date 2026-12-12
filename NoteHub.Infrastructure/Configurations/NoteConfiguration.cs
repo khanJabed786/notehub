@@ -43,8 +43,10 @@ public sealed class NoteConfiguration : IEntityTypeConfiguration<Note>
             builder.Property(x => x.ContentType).HasMaxLength(150).IsRequired();
             builder.Property(x => x.StoredPath).HasMaxLength(500).IsRequired();
             builder.Property(x => x.Sha256).HasMaxLength(64).IsRequired();
+            builder.Property(x => x.UploadedByUserId).HasMaxLength(450);
             builder.HasIndex(x => new { x.NoteId, x.SortOrder });
             builder.HasIndex(x => x.Sha256);
+            builder.HasIndex(x => x.UploadedByUserId);
             builder.HasOne(x => x.Note).WithMany(x => x.Attachments)
                 .HasForeignKey(x => x.NoteId).OnDelete(DeleteBehavior.Cascade);
         }

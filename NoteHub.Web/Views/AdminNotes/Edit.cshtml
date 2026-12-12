@@ -6,6 +6,8 @@
     <h2>Edit note</h2>
     @if (ViewBag.R2StorageConfigured is not true)
     { <p class="gateway-status missing">Cloudflare R2 is not configured. Adding or replacing admin files is disabled until credentials are added to the server environment.</p> }
+    else if (ViewBag.R2UploadEnabled is not true)
+    { <p class="gateway-status missing">New admin uploads are paused in the dashboard. Existing R2 files remain available.</p> }
     <form method="post" action="/Admin/Notes/@ViewBag.NoteId/Edit" enctype="multipart/form-data">
         @Html.AntiForgeryToken()
         <div asp-validation-summary="All" class="validation-summary"></div>
