@@ -834,6 +834,14 @@ namespace NoteHub.Infrastructure.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<decimal>("SolutionPrice")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.Property<string>("SolutionVideoUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
                     b.Property<Guid>("SubjectId")
                         .HasColumnType("uuid");
 
@@ -878,6 +886,8 @@ namespace NoteHub.Infrastructure.Migrations
                             t.HasCheckConstraint("CK_Notes_PreviousYearQuestionMetadata", "NOT \"IsPreviousYearQuestion\" OR (length(trim(\"ExamName\")) > 0 AND \"ExamYear\" BETWEEN 1950 AND 2100)");
 
                             t.HasCheckConstraint("CK_Notes_PublishedRequiresVerification", "NOT \"IsPublished\" OR \"IsVerified\"");
+
+                            t.HasCheckConstraint("CK_Notes_SolutionPrice", "\"SolutionPrice\" >= 0");
                         });
                 });
 
@@ -1109,6 +1119,9 @@ namespace NoteHub.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(3)
                         .HasColumnType("character varying(3)");
+
+                    b.Property<bool>("IsSolutionPurchase")
+                        .HasColumnType("boolean");
 
                     b.Property<Guid?>("NoteId")
                         .HasColumnType("uuid");
@@ -1934,6 +1947,37 @@ namespace NoteHub.Infrastructure.Migrations
                     b.ToTable("SiteSettings", (string)null);
                 });
 
+            modelBuilder.Entity("NoteHub.Core.Entities.SolutionEntitlement", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("ExpiresAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("NoteId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("PurchaseId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("Revoked")
+                        .HasColumnType("boolean");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NoteId");
+
+                    b.HasIndex("PurchaseId", "NoteId")
+                        .IsUnique();
+
+                    b.ToTable("SolutionEntitlements", (string)null);
+                });
+
             modelBuilder.Entity("NoteHub.Core.Entities.Subject", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2328,6 +2372,25 @@ namespace NoteHub.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Branch");
+                });
+
+            modelBuilder.Entity("NoteHub.Core.Entities.SolutionEntitlement", b =>
+                {
+                    b.HasOne("NoteHub.Core.Entities.Note", "Note")
+                        .WithMany()
+                        .HasForeignKey("NoteId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("NoteHub.Core.Entities.Purchase", "Purchase")
+                        .WithMany()
+                        .HasForeignKey("PurchaseId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Note");
+
+                    b.Navigation("Purchase");
                 });
 
             modelBuilder.Entity("NoteHub.Core.Entities.Subject", b =>

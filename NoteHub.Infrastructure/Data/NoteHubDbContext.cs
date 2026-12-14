@@ -27,6 +27,7 @@ public sealed class NoteHubDbContext(DbContextOptions<NoteHubDbContext> options)
     public DbSet<Purchase> Purchases => Set<Purchase>();
     public DbSet<PaymentTransaction> PaymentTransactions => Set<PaymentTransaction>();
     public DbSet<DownloadEntitlement> DownloadEntitlements => Set<DownloadEntitlement>();
+    public DbSet<SolutionEntitlement> SolutionEntitlements => Set<SolutionEntitlement>();
     public DbSet<PackageEntitlement> PackageEntitlements => Set<PackageEntitlement>();
     public DbSet<DownloadLog> DownloadLogs => Set<DownloadLog>();
     public DbSet<Coupon> Coupons => Set<Coupon>();

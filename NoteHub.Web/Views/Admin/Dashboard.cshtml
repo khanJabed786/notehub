@@ -26,49 +26,49 @@
 
 <section class="admin-panel">
     <div class="admin-panel-heading">
-        <h2>Cloudflare R2 storage</h2>
-        @if (ViewBag.R2StorageConfigured is true)
+        <h2>Private file storage</h2>
+        @if (ViewBag.CloudinaryConfigured is true)
         {
-            <span class="gateway-status @(ViewBag.R2UploadEnabled is true ? "ready" : "missing")">
-                @(ViewBag.R2UploadEnabled is true ? "New uploads enabled" : "New uploads paused")
+            <span class="gateway-status @(ViewBag.CloudinaryUploadEnabled is true ? "ready" : "missing")">
+                @(ViewBag.CloudinaryUploadEnabled is true ? "Cloudinary uploads enabled" : "Cloudinary uploads paused")
             </span>
         }
         else
         {
-            <span class="gateway-status missing">Credentials not configured</span>
+            <span class="gateway-status missing">Cloudinary credentials not configured</span>
         }
     </div>
     <p>
-        Tracked NoteHub files:
-        <strong>@ViewBag.R2StorageFileCount</strong> files,
-        <strong>@(((long)ViewBag.R2StorageTotalBytes / 1024d / 1024d).ToString("N2")) MB</strong>.
+        Tracked NoteHub files across Cloudinary and any legacy R2 records:
+        <strong>@ViewBag.PrivateStorageFileCount</strong> files,
+        <strong>@(((long)ViewBag.PrivateStorageTotalBytes / 1024d / 1024d).ToString("N2")) MB</strong>.
     </p>
     <p class="muted">
-        Usage is based on NoteHub file records. Older uploads without uploader tracking appear as unknown;
-        objects added outside NoteHub are not included. Pausing R2 blocks new admin uploads but keeps existing files available.
+        This is database-recorded usage, not a live Cloudinary account total; assets outside NoteHub are not included.
+        Older records without uploader tracking appear as unknown. Pausing Cloudinary blocks new admin uploads but keeps existing files available.
     </p>
-    <form method="post" action="/Admin/Storage/R2">
+    <form method="post" action="/Admin/Storage/Cloudinary">
         @Html.AntiForgeryToken()
-        <input type="hidden" name="enabled" value="@(ViewBag.R2UploadEnabled is true ? "false" : "true")" />
-        <button type="submit" disabled="@(ViewBag.R2StorageConfigured is not true && ViewBag.R2UploadEnabled is not true)">
-            @(ViewBag.R2StorageConfigured is not true
-                ? "Configure R2 credentials to enable uploads"
-                : ViewBag.R2UploadEnabled is true ? "Pause new R2 uploads" : "Enable R2 uploads")
+        <input type="hidden" name="enabled" value="@(ViewBag.CloudinaryUploadEnabled is true ? "false" : "true")" />
+        <button type="submit" disabled="@(ViewBag.CloudinaryConfigured is not true && ViewBag.CloudinaryUploadEnabled is not true)">
+            @(ViewBag.CloudinaryConfigured is not true
+                ? "Configure Cloudinary credentials to enable uploads"
+                : ViewBag.CloudinaryUploadEnabled is true ? "Pause new Cloudinary uploads" : "Enable Cloudinary uploads")
         </button>
     </form>
 
     <h3>Storage by uploader</h3>
     @{
-        var r2Rows = (IReadOnlyList<NoteHub.Web.ViewModels.AdminR2StorageUsageRow>)ViewBag.R2StorageRows;
+        var storageRows = (IReadOnlyList<NoteHub.Web.ViewModels.AdminStorageUsageRow>)ViewBag.PrivateStorageRows;
     }
-    @if (r2Rows.Count == 0)
+    @if (storageRows.Count == 0)
     {
-        <p class="empty-state">No R2 files are tracked yet.</p>
+        <p class="empty-state">No private admin-upload files are tracked yet.</p>
     }
     else
     {
         <div class="audit-table">
-            @foreach (var row in r2Rows)
+            @foreach (var row in storageRows)
             {
                 <div>
                     <strong>@row.Uploader</strong>

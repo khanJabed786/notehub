@@ -10,7 +10,7 @@
         <h1>Previous Year Questions</h1>
         <p>Browse verified question papers and any solutions shared with them.</p>
     </header>
-    <form class="admin-filter-form" method="get" action="/pyq">
+    <form class="admin-filter-form pyq-filter-form" method="get" action="/pyq">
         <input name="q" value="@ViewBag.Query" maxlength="100" placeholder="Search exam or subject" aria-label="Search PYQs" />
         <select name="year" aria-label="Exam year">
             <option value="">All years</option>
@@ -27,18 +27,22 @@
     }
     else
     {
-        <div class="catalog-grid">
+        <div class="catalog-grid pyq-grid">
             @foreach (var note in Model)
             {
-                <article class="card note-card">
+                <article class="card note-card pyq-card">
                     <p class="tag">@note.ExamName · @note.ExamYear</p>
                     <h2>@note.Title</h2>
                     <p>@note.Branch.Name · Semester @note.Semester.Number · @note.Subject.Name</p>
                     @if (note.Attachments.Any(x => x.IsSolution))
                     {
-                        <p class="tag">Solution available</p>
+                        <p class="tag">@(note.SolutionPrice > 0 ? $"Paid solution · ₹{note.SolutionPrice:0.00}" : "Free solution")</p>
                     }
-                    <a href="/notes/@note.Id">View question paper</a>
+                    @if (!string.IsNullOrWhiteSpace(note.SolutionVideoUrl))
+                    {
+                        <p class="tag">Video solution</p>
+                    }
+                    <a class="pyq-card-action" href="/notes/@note.Id">View question paper</a>
                 </article>
             }
         </div>

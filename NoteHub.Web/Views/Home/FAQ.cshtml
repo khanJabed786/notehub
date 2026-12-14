@@ -1,2 +1,36 @@
-@{ Layout = "_Layout"; ViewData["Title"] = "FAQ"; }
-<main class="catalog-shell"><header class="catalog-header"><p class="eyebrow">FAQ</p><h1>Frequently asked questions</h1></header><section class="submission-form"><h2>Is reading free?</h2><p>Yes. Approved notes can be read without login or payment.</p><h2>Do downloads require payment?</h2><p>Individual downloadable PDFs and semester packages use secure Razorpay checkout.</p><h2>Can I submit notes?</h2><p>Yes. Submissions remain private until administrator approval.</p></section></main>
+@{
+    Layout = "_Layout";
+    ViewData["Title"] = "Frequently Asked Questions";
+}
+<main class="catalog-shell legal-page">
+    <header class="catalog-header">
+        <p class="eyebrow">Help and study resources</p>
+        <h1>Frequently asked questions</h1>
+        <p>How to find, read, submit, and access study materials on NoteHub.</p>
+    </header>
+    <section class="submission-form">
+        <h2>Can I read notes without paying or creating an account?</h2>
+        <p>Public notes can be read in the NoteHub reader without signing in. Some optional downloads, packages, or PYQ solutions may have a price; the item page and payment page show availability and the amount before you choose to pay.</p>
+
+        <h2>Are all downloads free?</h2>
+        <p>No. Some notes and packages may be downloadable for free, while others may be paid or read-only. Availability and price are set for each item and shown on its page. Do not send money using details from an unofficial message or page.</p>
+
+        <h2>How do I pay for an item?</h2>
+        <p>Available payment methods appear at checkout. Razorpay checkout can confirm payments automatically after server-side verification when the gateway is configured. Direct UPI payments require you to submit the transaction reference and wait for an administrator to verify it. Never share your UPI PIN, OTP, password, or card security code.</p>
+
+        <h2>Can I get a solution for a previous-year question paper?</h2>
+        <p>A PYQ may have a separate written solution, an embedded YouTube video, both, or neither. If a written solution is paid, its price and access option appear separately from the question paper. A solution purchase does not automatically unlock a paid question-paper download. YouTube videos play according to YouTube's availability and rules; NoteHub does not verify channel subscriptions.</p>
+
+        <h2>How do I submit study material?</h2>
+        <p>Use <a href="/submit">Submit Notes</a> and provide the requested subject and file details. Submissions remain private while they are reviewed and are not published automatically. Submit only material you created or have permission to share, and avoid including personal or confidential information.</p>
+
+        <h2>Are the notes guaranteed to be correct?</h2>
+        <p>No. Notes are study aids and may be incomplete, mistaken, or outdated. Compare important information with your course outline, teacher's instructions, and official sources. NoteHub does not guarantee exam results.</p>
+
+        <h2>What if my payment went through but access is still pending?</h2>
+        <p>Check the order status first. A gateway or bank may take time to update. For a UPI order, access remains pending until an administrator verifies the transaction reference. Contact us with your order ID and payment reference if the status does not update; do not make a second payment until you have checked the first transaction. See the <a href="/refund-policy">Refund Policy</a> for payment issues.</p>
+
+        <h2>How do I report a copyright or privacy concern?</h2>
+        <p>For a copyright report, identify the exact NoteHub page or material and explain why you own the rights or are authorised to report. For a privacy concern or formal complaint, use the <a href="/grievance">Grievance Redressal</a> page. For general help, visit <a href="/contact">Contact</a>.</p>
+    </section>
+</main>

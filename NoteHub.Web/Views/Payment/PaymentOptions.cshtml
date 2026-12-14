@@ -1,5 +1,6 @@
 @{
     Layout = "_Layout";
+    var checkoutAction = (string)ViewBag.CheckoutAction;
 }
 <main class="catalog-shell">
     <section class="submission-form payment-options">
@@ -7,17 +8,17 @@
         <h1>Choose how to pay</h1>
         <p>@ViewBag.Title</p>
         <div asp-validation-summary="All" class="validation-summary"></div>
-        <p class="payment-total">Note price: <strong>₹@(((decimal)ViewBag.BaseAmount).ToString("0.00"))</strong></p>
+        <p class="payment-total">@ViewBag.ProductLabel price: <strong>₹@(((decimal)ViewBag.BaseAmount).ToString("0.00"))</strong></p>
         @if ((bool)ViewBag.RazorpayEnabled)
         {
-            <form method="post" action="/payment/download/@ViewBag.NoteId">
+            <form method="post" action="/payment/@checkoutAction/@ViewBag.NoteId">
                 @Html.AntiForgeryToken()
                 <input type="hidden" name="method" value="razorpay" />
                 <label for="buyerEmail">Email for your watermarked download</label>
                 <input id="buyerEmail" name="buyerEmail" type="email" value="@ViewBag.BuyerEmail" maxlength="254" required autocomplete="email" />
                 <button type="submit" class="payment-choice">
                     Pay online with UPI app
-                    <span>Razorpay checkout · choose a UPI app · auto-confirmed after gateway verification · Note ₹@(((decimal)ViewBag.BaseAmount).ToString("0.00")) + fee ₹@(((decimal)ViewBag.FeeAmount).ToString("0.00")) = total ₹@(((decimal)ViewBag.TotalAmount).ToString("0.00"))</span>
+                    <span>Razorpay checkout · choose a UPI app · auto-confirmed after gateway verification · @ViewBag.ProductLabel ₹@(((decimal)ViewBag.BaseAmount).ToString("0.00")) + fee ₹@(((decimal)ViewBag.FeeAmount).ToString("0.00")) = total ₹@(((decimal)ViewBag.TotalAmount).ToString("0.00"))</span>
                 </button>
             </form>
         }
@@ -27,12 +28,12 @@
         }
         @if ((bool)ViewBag.UpiEnabled)
         {
-            <form method="post" action="/payment/download/@ViewBag.NoteId">
+            <form method="post" action="/payment/@checkoutAction/@ViewBag.NoteId">
                 @Html.AntiForgeryToken()
                 <input type="hidden" name="method" value="upi" />
                 <button type="submit" class="payment-choice secondary-button">
                     Direct UPI transfer
-                    <span>Pay the note price only. You must enter the UTR and wait for an admin to verify it. Use this if you cannot use Razorpay.</span>
+                    <span>Pay the @ViewBag.ProductLabel price only. You must enter the UTR and wait for an admin to verify it. Use this if you cannot use Razorpay.</span>
                 </button>
             </form>
         }

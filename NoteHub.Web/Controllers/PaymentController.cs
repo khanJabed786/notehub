@@ -30,29 +30,52 @@ public sealed class PaymentController(
     public async Task<IActionResult> CreateNoteOrder(
         Guid noteId,
         string? buyerEmail,
+        CancellationToken cancellationToken) =>
+        await CreateNoteOrderAsync(noteId, buyerEmail, false, cancellationToken);
+
+    [HttpPost("solution/{noteId:guid}")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> CreateSolutionOrder(
+        Guid noteId,
+        string? buyerEmail,
+        CancellationToken cancellationToken) =>
+        await CreateNoteOrderAsync(noteId, buyerEmail, true, cancellationToken);
+
+    private async Task<IActionResult> CreateNoteOrderAsync(
+        Guid noteId,
+        string? buyerEmail,
+        bool isSolutionPurchase,
         CancellationToken cancellationToken)
     {
         var note = await db.Notes.AsNoTracking()
-            .FirstOrDefaultAsync(x => x.Id == noteId && x.IsPublished && x.IsDownloadable, cancellationToken);
+            .FirstOrDefaultAsync(x =>
+                x.Id == noteId && x.IsPublished &&
+                (isSolutionPurchase
+                    ? x.IsPreviousYearQuestion && x.SolutionPrice > 0 &&
+                      x.Attachments.Any(attachment => attachment.IsSolution)
+                    : x.IsDownloadable),
+                cancellationToken);
         if (note is null)
         {
             return NotFound();
         }
+        var amount = isSolutionPurchase ? note.SolutionPrice : note.DownloadPrice;
         var existingEntitlement = await db.DownloadEntitlements.AsNoTracking()
             .Where(x =>
                 x.NoteId == noteId &&
+                !x.Purchase.IsSolutionPurchase &&
                 x.Purchase.Status == PurchaseStatus.Paid &&
                 !x.Revoked &&
                 x.ExpiresAtUtc > DateTime.UtcNow)
             .OrderByDescending(x => x.ExpiresAtUtc)
             .Select(x => x.PurchaseId)
             .FirstOrDefaultAsync(cancellationToken);
-        if (existingEntitlement != Guid.Empty)
+        if (!isSolutionPurchase && existingEntitlement != Guid.Empty)
         {
             return Redirect($"/payment/download-access/{existingEntitlement}");
         }
 
-        if (note.DownloadPrice <= 0)
+        if (!isSolutionPurchase && note.DownloadPrice <= 0)
         {
             if (string.IsNullOrWhiteSpace(note.PrivatePdfPath) ||
                 !await pdfStorage.ExistsAsync(note.PrivatePdfPath, cancellationToken))
@@ -83,16 +106,19 @@ public sealed class PaymentController(
         upiId = string.IsNullOrWhiteSpace(note.UpiId) ? upiId : note.UpiId;
         upiQrImagePath = string.IsNullOrWhiteSpace(note.UpiQrImagePath) ? upiQrImagePath : note.UpiQrImagePath;
         var method = Request.Form["method"].ToString();
+        var fee = PaymentFeeCalculator.Calculate(amount, feeType, feeValue);
         if (string.IsNullOrWhiteSpace(method))
         {
             ViewBag.NoteId = note.Id;
-            ViewBag.Title = note.Title;
-            ViewBag.BaseAmount = note.DownloadPrice;
+            ViewBag.Title = $"{note.Title}{(isSolutionPurchase ? " — solution" : "")}";
+            ViewBag.BaseAmount = amount;
+            ViewBag.IsSolutionPurchase = isSolutionPurchase;
+            ViewBag.ProductLabel = isSolutionPurchase ? "Solution" : "Question paper / note";
+            ViewBag.CheckoutAction = isSolutionPurchase ? "solution" : "download";
             ViewBag.FeeType = feeType;
             ViewBag.FeeValue = feeValue;
-            var feeEstimate = PaymentFeeCalculator.Calculate(note.DownloadPrice, feeType, feeValue);
-            ViewBag.FeeAmount = feeEstimate;
-            ViewBag.TotalAmount = note.DownloadPrice + feeEstimate;
+            ViewBag.FeeAmount = fee;
+            ViewBag.TotalAmount = amount + fee;
             ViewBag.UpiEnabled = !string.IsNullOrWhiteSpace(upiId) || !string.IsNullOrWhiteSpace(upiQrImagePath);
             ViewBag.RazorpayEnabled =
                 !string.IsNullOrWhiteSpace(configuration["Razorpay:KeyId"]) &&
@@ -107,7 +133,7 @@ public sealed class PaymentController(
                 TempData["PaymentError"] = "UPI payments are not configured yet.";
                 return Redirect($"/notes/{noteId}");
             }
-            return ShowUpiCheckout(note, upiId, upiQrImagePath, "");
+            return ShowUpiCheckout(note, upiId, upiQrImagePath, "", isSolutionPurchase);
         }
         if (method != "razorpay")
         {
@@ -119,12 +145,15 @@ public sealed class PaymentController(
         {
             ModelState.AddModelError(nameof(buyerEmail), "Enter a valid email address. It will be used to watermark your purchased files.");
             ViewBag.NoteId = note.Id;
-            ViewBag.Title = note.Title;
-            ViewBag.BaseAmount = note.DownloadPrice;
+            ViewBag.Title = $"{note.Title}{(isSolutionPurchase ? " — solution" : "")}";
+            ViewBag.BaseAmount = amount;
+            ViewBag.IsSolutionPurchase = isSolutionPurchase;
+            ViewBag.ProductLabel = isSolutionPurchase ? "Solution" : "Question paper / note";
+            ViewBag.CheckoutAction = isSolutionPurchase ? "solution" : "download";
             ViewBag.FeeType = feeType;
             ViewBag.FeeValue = feeValue;
-            ViewBag.FeeAmount = PaymentFeeCalculator.Calculate(note.DownloadPrice, feeType, feeValue);
-            ViewBag.TotalAmount = note.DownloadPrice + PaymentFeeCalculator.Calculate(note.DownloadPrice, feeType, feeValue);
+            ViewBag.FeeAmount = fee;
+            ViewBag.TotalAmount = amount + fee;
             ViewBag.RazorpayEnabled = true;
             ViewBag.UpiEnabled = !string.IsNullOrWhiteSpace(upiId) || !string.IsNullOrWhiteSpace(upiQrImagePath);
             ViewBag.BuyerEmail = buyerEmail ?? "";
@@ -132,16 +161,16 @@ public sealed class PaymentController(
         }
 
         var buyerToken = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
-        var fee = PaymentFeeCalculator.Calculate(note.DownloadPrice, feeType, feeValue);
-        var totalAmount = note.DownloadPrice + fee;
+        var totalAmount = amount + fee;
         var purchase = new Purchase
         {
             Id = Guid.NewGuid(),
             NoteId = noteId,
             Status = PurchaseStatus.Pending,
             Amount = totalAmount,
-            BaseAmount = note.DownloadPrice,
+            BaseAmount = amount,
             PlatformFee = fee,
+            IsSolutionPurchase = isSolutionPurchase,
             PaymentMethod = "Razorpay",
             BuyerEmail = buyerEmail,
             Currency = "INR",
@@ -167,7 +196,7 @@ public sealed class PaymentController(
         ViewBag.Amount = purchase.Amount;
         ViewBag.BaseAmount = purchase.BaseAmount;
         ViewBag.PlatformFee = purchase.PlatformFee;
-        ViewBag.Description = note.Title;
+        ViewBag.Description = $"{note.Title}{(isSolutionPurchase ? " solution" : "")}";
         return View("Checkout");
     }
 
@@ -177,10 +206,31 @@ public sealed class PaymentController(
         Guid noteId,
         string? paymentReference,
         string? buyerEmail,
+        CancellationToken cancellationToken) =>
+        await SubmitUpiPaymentAsync(noteId, paymentReference, buyerEmail, false, cancellationToken);
+
+    [HttpPost("solution/upi/submit/{noteId:guid}")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> SubmitSolutionUpiPayment(
+        Guid noteId,
+        string? paymentReference,
+        string? buyerEmail,
+        CancellationToken cancellationToken) =>
+        await SubmitUpiPaymentAsync(noteId, paymentReference, buyerEmail, true, cancellationToken);
+
+    private async Task<IActionResult> SubmitUpiPaymentAsync(
+        Guid noteId,
+        string? paymentReference,
+        string? buyerEmail,
+        bool isSolutionPurchase,
         CancellationToken cancellationToken)
     {
         var note = await db.Notes.AsNoTracking().FirstOrDefaultAsync(
-            x => x.Id == noteId && x.IsPublished && x.IsDownloadable && x.DownloadPrice > 0,
+            x => x.Id == noteId && x.IsPublished &&
+                (isSolutionPurchase
+                ? x.IsPreviousYearQuestion && x.SolutionPrice > 0 &&
+                  x.Attachments.Any(attachment => attachment.IsSolution)
+                    : x.IsDownloadable && x.DownloadPrice > 0),
             cancellationToken);
         if (note is null)
         {
@@ -199,17 +249,17 @@ public sealed class PaymentController(
             !new EmailAddressAttribute().IsValid(buyerEmail))
         {
             ModelState.AddModelError(nameof(buyerEmail), "Enter a valid email address to receive your download link.");
-            return ShowUpiCheckout(note, upiId, upiQrImagePath, reference, buyerEmail ?? "");
+            return ShowUpiCheckout(note, upiId, upiQrImagePath, reference, isSolutionPurchase, buyerEmail ?? "");
         }
         if (reference.Length is < 6 or > 100)
         {
             ModelState.AddModelError(nameof(paymentReference), "Enter a valid UPI transaction reference.");
-            return ShowUpiCheckout(note, upiId, upiQrImagePath, reference, buyerEmail);
+            return ShowUpiCheckout(note, upiId, upiQrImagePath, reference, isSolutionPurchase, buyerEmail);
         }
         if (await db.Purchases.AnyAsync(x => x.PaymentReference == reference, cancellationToken))
         {
             ModelState.AddModelError(nameof(paymentReference), "This UPI transaction reference has already been submitted.");
-            return ShowUpiCheckout(note, upiId, upiQrImagePath, reference, buyerEmail);
+            return ShowUpiCheckout(note, upiId, upiQrImagePath, reference, isSolutionPurchase, buyerEmail);
         }
 
         var id = Guid.NewGuid();
@@ -219,9 +269,10 @@ public sealed class PaymentController(
             Id = id,
             NoteId = note.Id,
             Status = PurchaseStatus.Pending,
-            Amount = note.DownloadPrice,
-            BaseAmount = note.DownloadPrice,
+            Amount = isSolutionPurchase ? note.SolutionPrice : note.DownloadPrice,
+            BaseAmount = isSolutionPurchase ? note.SolutionPrice : note.DownloadPrice,
             PlatformFee = 0m,
+            IsSolutionPurchase = isSolutionPurchase,
             Currency = "INR",
             PaymentMethod = "UPI",
             PaymentReference = reference,
@@ -234,8 +285,9 @@ public sealed class PaymentController(
         var pendingEmailResult = await emailSender.SendUpiPendingStatusAsync(
             id,
             buyerEmail,
-            note.Title,
+            $"{note.Title}{(isSolutionPurchase ? " solution" : "")}",
             reference,
+            isSolutionPurchase,
             cancellationToken);
         TempData["UpiSubmissionNotice"] = pendingEmailResult switch
         {
@@ -259,7 +311,7 @@ public sealed class PaymentController(
         }
         if (purchase.Status == PurchaseStatus.Paid)
         {
-            return RedirectToAction(nameof(DownloadAccessPage), new { purchaseId });
+            return Redirect(PurchaseAccessUrl(purchase));
         }
         ViewData["Title"] = "UPI payment status";
         ViewBag.SubmissionNotice = TempData["UpiSubmissionNotice"];
@@ -272,7 +324,7 @@ public sealed class PaymentController(
     {
         var status = await db.Purchases.AsNoTracking()
             .Where(x => x.Id == purchaseId && x.PaymentMethod == "UPI")
-            .Select(x => (PurchaseStatus?)x.Status)
+            .Select(x => new { x.Status, x.IsSolutionPurchase })
             .FirstOrDefaultAsync(cancellationToken);
         if (status is null)
         {
@@ -282,8 +334,11 @@ public sealed class PaymentController(
         Response.Headers["Cache-Control"] = "no-store";
         return Json(new
         {
-            paid = status == PurchaseStatus.Paid,
-            rejected = status is PurchaseStatus.Failed or PurchaseStatus.Refunded
+            paid = status.Status == PurchaseStatus.Paid,
+            rejected = status.Status is PurchaseStatus.Failed or PurchaseStatus.Refunded,
+            redirectUrl = status.IsSolutionPurchase
+                ? $"/payment/solution-access/{purchaseId}"
+                : $"/payment/download-access/{purchaseId}"
         });
     }
 
@@ -473,9 +528,7 @@ public sealed class PaymentController(
         }
         if (purchase.Status == PurchaseStatus.Paid)
         {
-            return purchase.PackageId.HasValue
-                ? Redirect($"/payment/package-access/{purchase.Id}")
-                : Redirect($"/payment/download-access/{purchase.Id}");
+            return Redirect(PurchaseAccessUrl(purchase));
         }
 
         purchase.RazorpayPaymentId = razorpayPaymentId;
@@ -499,9 +552,7 @@ public sealed class PaymentController(
         if (payment.Status == "captured")
         {
             await ConfirmRazorpayPurchaseAsync(purchase, razorpayPaymentId, cancellationToken);
-            return purchase.PackageId.HasValue
-                ? Redirect($"/payment/package-access/{purchase.Id}")
-                : Redirect($"/payment/download-access/{purchase.Id}");
+            return Redirect(PurchaseAccessUrl(purchase));
         }
 
         await db.SaveChangesAsync(cancellationToken);
@@ -524,9 +575,7 @@ public sealed class PaymentController(
             return NotFound();
         }
 
-        var redirectUrl = purchase.PackageId.HasValue
-            ? $"/payment/package-access/{purchase.Id}"
-            : $"/payment/download-access/{purchase.Id}";
+        var redirectUrl = PurchaseAccessUrl(purchase);
         if (purchase.Status == PurchaseStatus.Paid)
         {
             return Json(new { paid = true, redirectUrl });
@@ -572,6 +621,7 @@ public sealed class PaymentController(
             .Include(x => x.Purchase)
             .FirstOrDefaultAsync(x =>
                 x.PurchaseId == purchaseId &&
+                !x.Purchase.IsSolutionPurchase &&
                 x.Purchase.Status == PurchaseStatus.Paid &&
                 !x.Revoked &&
                 x.ExpiresAtUtc > DateTime.UtcNow,
@@ -586,7 +636,69 @@ public sealed class PaymentController(
         ViewBag.Note = entitlement.Note;
         ViewBag.ExpiresAt = entitlement.ExpiresAtUtc;
         ViewBag.HasBuyerEmail = !string.IsNullOrWhiteSpace(entitlement.Purchase.BuyerEmail);
+        ViewBag.HasSolutionAccess = await db.SolutionEntitlements.AsNoTracking().AnyAsync(x =>
+            x.PurchaseId == purchaseId &&
+            x.NoteId == entitlement.NoteId &&
+            !x.Revoked &&
+            x.ExpiresAtUtc > DateTime.UtcNow,
+            cancellationToken);
         return View("DownloadAccess");
+    }
+
+    [HttpGet("solution-access/{purchaseId:guid}")]
+    public async Task<IActionResult> SolutionAccessPage(Guid purchaseId, CancellationToken cancellationToken)
+    {
+        var entitlement = await db.SolutionEntitlements
+            .Include(x => x.Note).ThenInclude(x => x.Attachments)
+            .Include(x => x.Purchase)
+            .FirstOrDefaultAsync(x =>
+                x.PurchaseId == purchaseId &&
+                x.Purchase.Status == PurchaseStatus.Paid &&
+                !x.Revoked &&
+                x.ExpiresAtUtc > DateTime.UtcNow,
+                cancellationToken);
+        if (entitlement is null)
+        {
+            return NotFound();
+        }
+        Response.Headers["Cache-Control"] = "private, no-store";
+        ViewData["Title"] = "Solution access";
+        ViewBag.PurchaseId = purchaseId;
+        ViewBag.Note = entitlement.Note;
+        ViewBag.ExpiresAt = entitlement.ExpiresAtUtc;
+        ViewBag.HasBuyerEmail = !string.IsNullOrWhiteSpace(entitlement.Purchase.BuyerEmail);
+        ViewBag.IsLegacyIncluded = !entitlement.Purchase.IsSolutionPurchase;
+        return View("SolutionAccess", entitlement);
+    }
+
+    [HttpGet("solution-access/{purchaseId:guid}/files/{attachmentId:guid}")]
+    public async Task<IActionResult> DownloadSolutionAttachment(
+        Guid purchaseId,
+        Guid attachmentId,
+        CancellationToken cancellationToken)
+    {
+        var entitlement = await db.SolutionEntitlements.AsNoTracking()
+            .FirstOrDefaultAsync(x =>
+                x.PurchaseId == purchaseId &&
+                x.Purchase.Status == PurchaseStatus.Paid &&
+                !x.Revoked &&
+                x.ExpiresAtUtc > DateTime.UtcNow,
+                cancellationToken);
+        if (entitlement is null)
+        {
+            return NotFound();
+        }
+        var attachment = await db.NoteAttachments.AsNoTracking()
+            .FirstOrDefaultAsync(x =>
+                x.Id == attachmentId &&
+                x.NoteId == entitlement.NoteId &&
+                x.IsSolution,
+                cancellationToken);
+        if (attachment is null || !await pdfStorage.ExistsAsync(attachment.StoredPath, cancellationToken))
+        {
+            return NotFound();
+        }
+        return await SendAttachmentDownloadAsync(attachment, entitlement.NoteId, purchaseId, cancellationToken);
     }
 
     [HttpPost("purchase/{purchaseId:guid}/buyer-email")]
@@ -600,8 +712,16 @@ public sealed class PaymentController(
         if (buyerEmail is null || buyerEmail.Length > 254 ||
             !new EmailAddressAttribute().IsValid(buyerEmail))
         {
-            TempData["PaymentError"] = "Enter a valid email address before downloading your files.";
-            return RedirectToAction(nameof(DownloadAccessPage), new { purchaseId });
+            TempData["PaymentError"] = "Enter a valid email address before accessing your purchase.";
+            var isSolutionPurchase = await db.Purchases.AsNoTracking()
+                .Where(x => x.Id == purchaseId && x.Status == PurchaseStatus.Paid)
+                .Select(x => (bool?)x.IsSolutionPurchase)
+                .FirstOrDefaultAsync(cancellationToken);
+            return isSolutionPurchase is null
+                ? NotFound()
+                : Redirect(isSolutionPurchase.Value
+                    ? $"/payment/solution-access/{purchaseId}"
+                    : $"/payment/download-access/{purchaseId}");
         }
 
         var purchase = await db.Purchases.FirstOrDefaultAsync(
@@ -612,7 +732,11 @@ public sealed class PaymentController(
             return NotFound();
         }
         var hasAccess = purchase.NoteId.HasValue
-            ? await db.DownloadEntitlements.AnyAsync(x =>
+            ? purchase.IsSolutionPurchase
+                ? await db.SolutionEntitlements.AnyAsync(x =>
+                    x.PurchaseId == purchaseId && !x.Revoked && x.ExpiresAtUtc > DateTime.UtcNow,
+                    cancellationToken)
+                : await db.DownloadEntitlements.AnyAsync(x =>
                 x.PurchaseId == purchaseId && !x.Revoked && x.ExpiresAtUtc > DateTime.UtcNow,
                 cancellationToken)
             : await db.PackageEntitlements.AnyAsync(x =>
@@ -626,7 +750,7 @@ public sealed class PaymentController(
         purchase.BuyerEmail = buyerEmail;
         await db.SaveChangesAsync(cancellationToken);
         return purchase.NoteId.HasValue
-            ? RedirectToAction(nameof(DownloadAccessPage), new { purchaseId })
+            ? Redirect(PurchaseAccessUrl(purchase))
             : RedirectToAction(nameof(PackageAccessPage), new { purchaseId });
     }
 
@@ -638,6 +762,7 @@ public sealed class PaymentController(
                 .ThenInclude(x => x.Attachments)
             .FirstOrDefaultAsync(x =>
                 x.PurchaseId == purchaseId &&
+                !x.Purchase.IsSolutionPurchase &&
                 x.Purchase.Status == PurchaseStatus.Paid &&
                 !x.Revoked &&
                 x.ExpiresAtUtc > DateTime.UtcNow,
@@ -678,6 +803,7 @@ public sealed class PaymentController(
         var noteId = await db.DownloadEntitlements.AsNoTracking()
             .Where(x =>
                 x.PurchaseId == purchaseId &&
+                !x.Purchase.IsSolutionPurchase &&
                 x.Purchase.Status == PurchaseStatus.Paid &&
                 !x.Revoked &&
                 x.ExpiresAtUtc > DateTime.UtcNow)
@@ -693,6 +819,19 @@ public sealed class PaymentController(
         if (attachment is null || !await pdfStorage.ExistsAsync(attachment.StoredPath, cancellationToken))
         {
             return NotFound();
+        }
+        if (attachment.IsSolution &&
+            await db.Notes.AsNoTracking().AnyAsync(x =>
+                x.Id == noteId.Value &&
+                x.SolutionPrice > 0 &&
+                !db.SolutionEntitlements.Any(entitlement =>
+                    entitlement.PurchaseId == purchaseId &&
+                    entitlement.NoteId == noteId.Value &&
+                    !entitlement.Revoked &&
+                    entitlement.ExpiresAtUtc > DateTime.UtcNow),
+                cancellationToken))
+        {
+            return Forbid();
         }
 
         return await SendAttachmentDownloadAsync(attachment, noteId.Value, purchaseId, cancellationToken);
@@ -724,6 +863,13 @@ public sealed class PaymentController(
         {
             return NotFound();
         }
+        ViewBag.SolutionAccessNoteIds = await db.SolutionEntitlements.AsNoTracking()
+            .Where(x =>
+                x.PurchaseId == purchaseId &&
+                !x.Revoked &&
+                x.ExpiresAtUtc > DateTime.UtcNow)
+            .Select(x => x.NoteId)
+            .ToListAsync(cancellationToken);
         ViewBag.HasBuyerEmail = !string.IsNullOrWhiteSpace(entitlement.Purchase.BuyerEmail);
         Response.Headers["Cache-Control"] = "private, no-store";
         ViewData["Title"] = "Package downloads";
@@ -784,6 +930,19 @@ public sealed class PaymentController(
         {
             return NotFound();
         }
+        if (attachment.IsSolution &&
+            await db.Notes.AsNoTracking().AnyAsync(x =>
+                x.Id == noteId &&
+                x.SolutionPrice > 0 &&
+                !db.SolutionEntitlements.Any(solution =>
+                    solution.PurchaseId == purchaseId &&
+                    solution.NoteId == noteId &&
+                    !solution.Revoked &&
+                    solution.ExpiresAtUtc > DateTime.UtcNow),
+                cancellationToken))
+        {
+            return Forbid();
+        }
         return await SendAttachmentDownloadAsync(attachment, noteId, purchaseId, cancellationToken);
     }
 
@@ -795,6 +954,7 @@ public sealed class PaymentController(
             .Include(x => x.Note)
             .FirstOrDefaultAsync(x =>
                 x.PurchaseId == purchaseId &&
+                !x.Purchase.IsSolutionPurchase &&
                 x.NoteId == noteId &&
                 x.Purchase.Status == PurchaseStatus.Paid &&
                 !x.Revoked &&
@@ -860,6 +1020,7 @@ public sealed class PaymentController(
         var entitled = await db.DownloadEntitlements.AsNoTracking()
             .AnyAsync(x =>
                 x.PurchaseId == purchaseId &&
+                !x.Purchase.IsSolutionPurchase &&
                 x.NoteId == noteId &&
                 x.Purchase.Status == PurchaseStatus.Paid &&
                 !x.Revoked &&
@@ -876,6 +1037,19 @@ public sealed class PaymentController(
         {
             return NotFound();
         }
+        if (attachment.IsSolution &&
+            await db.Notes.AsNoTracking().AnyAsync(x =>
+                x.Id == noteId &&
+                x.SolutionPrice > 0 &&
+                !db.SolutionEntitlements.Any(solution =>
+                    solution.PurchaseId == purchaseId &&
+                    solution.NoteId == noteId &&
+                    !solution.Revoked &&
+                    solution.ExpiresAtUtc > DateTime.UtcNow),
+                cancellationToken))
+        {
+            return Forbid();
+        }
         return await SendAttachmentDownloadAsync(attachment, noteId, purchaseId, cancellationToken);
     }
 
@@ -885,13 +1059,21 @@ public sealed class PaymentController(
         Guid purchaseId,
         CancellationToken cancellationToken)
     {
-        var buyerEmail = await db.Purchases.AsNoTracking()
+        var buyer = await db.Purchases.AsNoTracking()
             .Where(x => x.Id == purchaseId && x.Status == PurchaseStatus.Paid)
-            .Select(x => x.BuyerEmail)
+            .Select(x => new { x.BuyerEmail, x.IsSolutionPurchase, x.PackageId })
             .FirstOrDefaultAsync(cancellationToken);
-        if (string.IsNullOrWhiteSpace(buyerEmail))
+        if (buyer is null)
         {
-            return RedirectToAction(nameof(DownloadAccessPage), new { purchaseId });
+            return NotFound();
+        }
+        if (string.IsNullOrWhiteSpace(buyer.BuyerEmail))
+        {
+            return Redirect(buyer.PackageId.HasValue
+                ? $"/payment/package-access/{purchaseId}"
+                : buyer.IsSolutionPurchase
+                    ? $"/payment/solution-access/{purchaseId}"
+                    : $"/payment/download-access/{purchaseId}");
         }
 
         var anonymousId = Request.Cookies["NH_ANON_SESSION"] ??
@@ -911,7 +1093,7 @@ public sealed class PaymentController(
         var watermarked = await watermarks.ApplyAsync(
             source,
             attachment.OriginalFileName,
-            buyerEmail,
+            buyer.BuyerEmail,
             cancellationToken);
         Response.Headers["Cache-Control"] = "private, no-store";
         Response.Headers["X-Content-Type-Options"] = "nosniff";
@@ -1027,6 +1209,13 @@ public sealed class PaymentController(
             {
                 entitlement.Revoked = true;
             }
+            var solutionEntitlements = await db.SolutionEntitlements
+                .Where(x => x.PurchaseId == purchase.Id && !x.Revoked)
+                .ToListAsync(cancellationToken);
+            foreach (var entitlement in solutionEntitlements)
+            {
+                entitlement.Revoked = true;
+            }
             var packageEntitlements = await db.PackageEntitlements
                 .Where(x => x.PurchaseId == purchase.Id && x.ExpiresAtUtc > DateTime.UtcNow)
                 .ToListAsync(cancellationToken);
@@ -1041,7 +1230,20 @@ public sealed class PaymentController(
 
     private async Task EnsureEntitlementAsync(Purchase purchase, CancellationToken cancellationToken)
     {
-        if (purchase.NoteId.HasValue &&
+        if (purchase.IsSolutionPurchase && purchase.NoteId.HasValue &&
+            !await db.SolutionEntitlements.AnyAsync(x => x.PurchaseId == purchase.Id, cancellationToken))
+        {
+            db.SolutionEntitlements.Add(new SolutionEntitlement
+            {
+                Id = Guid.NewGuid(),
+                PurchaseId = purchase.Id,
+                NoteId = purchase.NoteId.Value,
+                ExpiresAtUtc = DateTime.UtcNow.AddHours(24),
+                CreatedAtUtc = DateTime.UtcNow
+            });
+        }
+        else if (purchase.NoteId.HasValue &&
+            !purchase.IsSolutionPurchase &&
             !await db.DownloadEntitlements.AnyAsync(x => x.PurchaseId == purchase.Id, cancellationToken))
         {
             var accessToken = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
@@ -1128,10 +1330,13 @@ public sealed class PaymentController(
             purchase.Id,
             purchase.BuyerEmail,
             purchase.Note?.Title ?? "your note",
+            purchase.IsSolutionPurchase,
             cancellationToken);
         return result switch
         {
-            EmailDeliveryStatus.Sent => $"Payment approved and download link emailed to {purchase.BuyerEmail}.",
+            EmailDeliveryStatus.Sent => purchase.IsSolutionPurchase
+                ? $"Payment approved and solution access emailed to {purchase.BuyerEmail}."
+                : $"Payment approved and download link emailed to {purchase.BuyerEmail}.",
             EmailDeliveryStatus.NotConfigured => "Payment approved. Email delivery is not configured; the buyer can download from their payment status page.",
             EmailDeliveryStatus.Failed => "Payment approved, but the download email could not be sent. Check the server logs and use Resend download email after fixing SMTP.",
             _ => throw new InvalidOperationException($"Unexpected email delivery status: {result}.")
@@ -1143,19 +1348,32 @@ public sealed class PaymentController(
         string upiId,
         string? upiQrImagePath,
         string paymentReference,
+        bool isSolutionPurchase = false,
         string buyerEmail = "")
     {
         ViewBag.NoteId = note.Id;
-        ViewBag.Title = note.Title;
-        ViewBag.Amount = note.DownloadPrice;
+        ViewBag.Title = $"{note.Title}{(isSolutionPurchase ? " — solution" : "")}";
+        ViewBag.Amount = isSolutionPurchase ? note.SolutionPrice : note.DownloadPrice;
+        ViewBag.IsSolutionPurchase = isSolutionPurchase;
+        ViewBag.ProductLabel = isSolutionPurchase ? "Solution" : "Question paper / note";
+        ViewBag.UpiSubmitAction = isSolutionPurchase
+            ? "solution/upi/submit"
+            : "upi/submit";
         ViewBag.UpiId = upiId;
         ViewBag.UpiQrImagePath = upiQrImagePath;
         ViewBag.PaymentReference = paymentReference;
         ViewBag.BuyerEmail = buyerEmail;
         ViewBag.UpiLink = string.IsNullOrWhiteSpace(upiId)
             ? null
-            : $"upi://pay?pa={Uri.EscapeDataString(upiId)}&pn=NoteHub&am={note.DownloadPrice.ToString("0.00", CultureInfo.InvariantCulture)}&cu=INR&tn={Uri.EscapeDataString(note.Title)}";
+            : $"upi://pay?pa={Uri.EscapeDataString(upiId)}&pn=NoteHub&am={((isSolutionPurchase ? note.SolutionPrice : note.DownloadPrice).ToString("0.00", CultureInfo.InvariantCulture))}&cu=INR&tn={Uri.EscapeDataString(ViewBag.Title)}";
         return View("UpiCheckout");
     }
+
+    private static string PurchaseAccessUrl(Purchase purchase) =>
+        purchase.PackageId.HasValue
+            ? $"/payment/package-access/{purchase.Id}"
+            : purchase.IsSolutionPurchase
+                ? $"/payment/solution-access/{purchase.Id}"
+                : $"/payment/download-access/{purchase.Id}";
 
 }

@@ -5,6 +5,8 @@
     var paymentError = TempData["PaymentError"] as string;
     var paid = Model.DownloadPrice > 0;
     var primaryPdf = Model.Attachments.FirstOrDefault(x => x.IsPrimaryPdf);
+    var solutionAvailable = Model.IsPreviousYearQuestion && Model.Attachments.Any(x => x.IsSolution);
+    var solutionFree = Model.SolutionPrice <= 0;
 }
 <main class="catalog-shell note-detail-shell">
     @if (!string.IsNullOrWhiteSpace(paymentError))
@@ -116,6 +118,35 @@
             }
         </aside>
     </article>
+    @if (!string.IsNullOrWhiteSpace(ViewBag.SolutionVideoEmbedUrl as string))
+    {
+        <section class="solution-video-section">
+            <h2>Video solution</h2>
+            <div class="solution-video-frame">
+                <iframe src="@ViewBag.SolutionVideoEmbedUrl"
+                        title="Video solution for @Model.Title"
+                        loading="lazy"
+                        referrerpolicy="strict-origin-when-cross-origin"
+                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                        allowfullscreen></iframe>
+            </div>
+        </section>
+    }
+    @if (solutionAvailable && !solutionFree)
+    {
+        <section class="solution-purchase-card">
+            <div>
+                <p class="eyebrow">Optional PYQ solution</p>
+                <h2>Get the worked solution</h2>
+                <p>Solution purchase is separate from the question paper. It does not include question-paper downloads.</p>
+                <strong>₹@Model.SolutionPrice.ToString("0.00")</strong>
+            </div>
+            <form method="post" action="/payment/solution/@Model.Id">
+                @Html.AntiForgeryToken()
+                <button class="primary-action" type="submit">Buy solution</button>
+            </form>
+        </section>
+    }
     @if (Model.Attachments.Count > 0)
     {
         <section class="note-materials">
@@ -124,7 +155,9 @@
                 @foreach (var file in Model.Attachments.OrderBy(x => x.SortOrder))
                 {
                     var fileUrl = $"/notes/{Model.Id}/files/{file.Id}";
-                    var solutionVisible = !file.IsSolution || (!paid && Model.IsDownloadable);
+                    var solutionVisible = !file.IsSolution ||
+                        (solutionFree && Model.IsPreviousYearQuestion && Model.IsDownloadable);
+                    var freeSolution = file.IsSolution && solutionVisible;
                     <article class="attachment-card">
                         @if (file.IsSolution)
                         {
@@ -146,21 +179,21 @@
                             <a href="@fileUrl" target="_blank" rel="noopener">Open PDF preview</a>
                         }
                         else if (solutionVisible && !file.ContentType.StartsWith("image/", StringComparison.Ordinal) &&
-                            !paid && Model.IsDownloadable)
+                            (!paid || freeSolution) && Model.IsDownloadable)
                         {
                             <a href="@fileUrl">Open / download</a>
                         }
-                        @if (solutionVisible && !paid && Model.IsDownloadable)
+                        @if (solutionVisible && (!paid || freeSolution) && Model.IsDownloadable)
                         {
                             <a href="@(fileUrl + "?download=true")">Download file</a>
                         }
-                        else if (file.IsSolution && paid && Model.IsDownloadable)
+                        else if (file.IsSolution && !solutionVisible)
                         {
-                            <span class="muted">Solution included with purchase</span>
+                            <span class="muted">Buy the solution separately to unlock this file.</span>
                         }
-                        else if (!solutionVisible)
+                        else if (file.IsSolution && solutionVisible)
                         {
-                            <span class="muted">Solution download is unavailable for this note.</span>
+                            <span class="muted">Free solution</span>
                         }
                         else if (paid && Model.IsDownloadable)
                         {

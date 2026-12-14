@@ -215,6 +215,8 @@ public sealed class AdminNotesController(
                 .Select(x => x.Name)
                 .FirstAsync(cancellationToken)),
             DownloadPrice = note.DownloadPrice,
+            SolutionPrice = note.SolutionPrice,
+            SolutionVideoUrl = note.SolutionVideoUrl,
             IsDownloadable = note.IsDownloadable,
             IsVerified = note.IsVerified,
             IsPublished = note.IsPublished,
@@ -252,6 +254,13 @@ public sealed class AdminNotesController(
         {
             ModelState.AddModelError(nameof(model.IsPreviousYearQuestion),
                 "Remove the solution file before changing this PYQ to a regular note.");
+        }
+        var existingSolutionAvailable = note.Attachments.Any(x => x.IsSolution) && !model.RemoveSolution;
+        if (model.IsPreviousYearQuestion && model.SolutionPrice > 0 &&
+            !existingSolutionAvailable && model.SolutionFile is not { Length: > 0 })
+        {
+            ModelState.AddModelError(nameof(model.SolutionPrice),
+                "A solution PDF is required before setting a solution price.");
         }
         model.UpiId = model.UpiId?.Trim();
         if (!string.IsNullOrWhiteSpace(model.UpiId) &&
@@ -295,10 +304,10 @@ public sealed class AdminNotesController(
                 }
                 if (uploads.Count > 0)
                 {
-                    if (!pdfStorage.IsR2Configured ||
-                        !await pdfStorage.IsR2UploadEnabledAsync(cancellationToken))
+                    if (!pdfStorage.IsCloudinaryConfigured ||
+                        !await pdfStorage.IsAdminCloudinaryUploadEnabledAsync(cancellationToken))
                     {
-                        ModelState.AddModelError(nameof(model.Files), "Admin uploads are paused because Cloudflare R2 is not configured or has been disabled in the admin dashboard.");
+                        ModelState.AddModelError(nameof(model.Files), "Admin uploads are paused because Cloudinary is not configured or has been disabled in the admin dashboard.");
                     }
                     else
                     {
@@ -306,7 +315,7 @@ public sealed class AdminNotesController(
                             uploads,
                             false,
                             cancellationToken,
-                            FileStorageTarget.AdminR2);
+                            FileStorageTarget.AdminCloudinary);
                     }
                     if (preparedFiles is not null && !preparedFiles.IsValid)
                     {
@@ -315,11 +324,11 @@ public sealed class AdminNotesController(
                 }
                 if (model.SolutionFile is { Length: > 0 })
                 {
-                    if (!pdfStorage.IsR2Configured ||
-                        !await pdfStorage.IsR2UploadEnabledAsync(cancellationToken))
+                    if (!pdfStorage.IsCloudinaryConfigured ||
+                        !await pdfStorage.IsAdminCloudinaryUploadEnabledAsync(cancellationToken))
                     {
                         ModelState.AddModelError(nameof(model.SolutionFile),
-                            "Admin uploads are paused because Cloudflare R2 is not configured or has been disabled in the admin dashboard.");
+                            "Admin uploads are paused because Cloudinary is not configured or has been disabled in the admin dashboard.");
                     }
                     else
                     {
@@ -329,7 +338,7 @@ public sealed class AdminNotesController(
                                 [model.SolutionFile],
                                 false,
                                 cancellationToken,
-                                FileStorageTarget.AdminR2);
+                                FileStorageTarget.AdminCloudinary);
                         }
                         catch
                         {
@@ -422,6 +431,10 @@ public sealed class AdminNotesController(
                     note.SemesterId = model.SemesterId;
                     note.SubjectId = resolvedSubject.Subject.Id;
                     note.DownloadPrice = model.DownloadPrice;
+                    note.SolutionPrice = model.IsPreviousYearQuestion ? model.SolutionPrice : 0m;
+                    note.SolutionVideoUrl = model.IsPreviousYearQuestion
+                        ? model.SolutionVideoUrl?.Trim()
+                        : null;
                     note.IsDownloadable = model.IsDownloadable;
                     note.IsVerified = model.IsVerified;
                     note.IsPublished = model.IsPublished;
@@ -549,8 +562,8 @@ public sealed class AdminNotesController(
 
     private async Task LoadEditOptionsAsync(AdminNoteEditViewModel model, CancellationToken cancellationToken)
     {
-        ViewBag.R2StorageConfigured = pdfStorage.IsR2Configured;
-        ViewBag.R2UploadEnabled = await pdfStorage.IsR2UploadEnabledAsync(cancellationToken);
+        ViewBag.CloudinaryConfigured = pdfStorage.IsCloudinaryConfigured;
+        ViewBag.CloudinaryUploadEnabled = await pdfStorage.IsAdminCloudinaryUploadEnabledAsync(cancellationToken);
         model.Branches = await db.Branches.AsNoTracking().Where(x => x.IsActive)
             .OrderBy(x => x.DisplayOrder).ToListAsync(cancellationToken);
         model.Semesters = await db.Semesters.AsNoTracking().Include(x => x.Branch)

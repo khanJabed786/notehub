@@ -37,7 +37,10 @@
                     <p>@item.Note.Subject.Name</p>
                     @if (item.Note.Attachments.Count > 0)
                     {
-                        @foreach (var file in item.Note.Attachments.OrderBy(x => x.SortOrder))
+                        @foreach (var file in item.Note.Attachments
+                            .Where(x => !x.IsSolution || item.Note.SolutionPrice <= 0 ||
+                                ((IReadOnlyCollection<Guid>)ViewBag.SolutionAccessNoteIds).Contains(item.NoteId))
+                            .OrderBy(x => x.SortOrder))
                         {
                             <form method="post" action="/payment/package-download/@Model.PurchaseId/@item.NoteId/files/@file.Id">
                                 @Html.AntiForgeryToken()

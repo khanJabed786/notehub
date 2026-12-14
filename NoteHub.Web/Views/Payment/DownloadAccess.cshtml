@@ -23,7 +23,9 @@
         else if (note.Attachments.Count > 0)
         {
             <div class="attachment-download-list">
-                @foreach (var file in note.Attachments.OrderBy(x => x.SortOrder))
+                @foreach (var file in note.Attachments
+                    .Where(x => !x.IsSolution || note.SolutionPrice <= 0 || ViewBag.HasSolutionAccess is true)
+                    .OrderBy(x => x.SortOrder))
                 {
                     <form method="get" action="/payment/download-access/@ViewBag.PurchaseId/files/@file.Id">
                         <button type="submit">Download @(file.IsSolution ? "solution: " : null)@file.OriginalFileName</button>
@@ -36,6 +38,10 @@
             <form method="get" action="/payment/download-access/@ViewBag.PurchaseId/file">
                 <button type="submit">Download PDF</button>
             </form>
+        }
+        @if (ViewBag.HasSolutionAccess is true && note.SolutionPrice > 0)
+        {
+            <p><a class="primary-action" href="/payment/solution-access/@ViewBag.PurchaseId">Open included solution access</a></p>
         }
         <p class="muted">Watermarks are added to each page or slide; older .doc/.xls/.ppt files remain in their original format and do not receive a watermark.</p>
     </section>

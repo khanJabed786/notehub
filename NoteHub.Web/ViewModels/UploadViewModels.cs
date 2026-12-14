@@ -16,6 +16,10 @@ public sealed class AdminUploadViewModel : IValidatableObject
     public string SubjectName { get; set; } = "";
     [Range(0, 100000)]
     public decimal DownloadPrice { get; set; }
+    [Range(0, 100000)]
+    public decimal SolutionPrice { get; set; }
+    [StringLength(500)]
+    public string? SolutionVideoUrl { get; set; }
     public bool IsPublished { get; set; }
     public bool IsDownloadable { get; set; } = true;
     public bool IsPreviousYearQuestion { get; set; }
@@ -28,7 +32,13 @@ public sealed class AdminUploadViewModel : IValidatableObject
 
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext) =>
         PreviousYearQuestionMetadataValidation.Validate(
-            IsPreviousYearQuestion, ExamName, ExamYear, SolutionFile);
+            IsPreviousYearQuestion, ExamName, ExamYear, SolutionFile)
+            .Concat(IsPreviousYearQuestion
+                ? YouTubeVideoUrlValidation.Validate(SolutionVideoUrl)
+                : [])
+            .Concat(IsPreviousYearQuestion
+                ? SolutionPriceValidation.Validate(SolutionPrice, SolutionFile)
+                : []);
 }
 
 internal static class PreviousYearQuestionMetadataValidation
@@ -53,6 +63,64 @@ internal static class PreviousYearQuestionMetadataValidation
         else if (solutionFile is { Length: > 0 })
         {
             yield return new ValidationResult("A solution file can only be added to a PYQ.", [nameof(AdminUploadViewModel.SolutionFile)]);
+        }
+    }
+}
+
+internal static class YouTubeVideoUrlValidation
+{
+    public static IEnumerable<ValidationResult> Validate(string? url)
+    {
+        if (!string.IsNullOrWhiteSpace(url) && !TryGetVideoId(url, out _))
+        {
+            yield return new ValidationResult(
+                "Enter a valid YouTube video URL.",
+                [nameof(AdminUploadViewModel.SolutionVideoUrl)]);
+        }
+    }
+
+    public static bool TryGetVideoId(string url, out string videoId)
+    {
+        videoId = "";
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) ||
+            uri.Scheme != Uri.UriSchemeHttps)
+        {
+            return false;
+        }
+
+        var host = uri.Host.ToLowerInvariant();
+        if (host is "youtu.be" or "www.youtu.be")
+        {
+            videoId = uri.AbsolutePath.Trim('/');
+        }
+        else if (host is "youtube.com" or "www.youtube.com" or "m.youtube.com")
+        {
+            var segments = uri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+            if (uri.AbsolutePath == "/watch")
+            {
+                videoId = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(uri.Query)
+                    .TryGetValue("v", out var value) ? value.ToString() : "";
+            }
+            else if (segments.Length == 2 && segments[0] is "embed" or "shorts")
+            {
+                videoId = segments[1];
+            }
+        }
+
+        return videoId.Length == 11 &&
+            videoId.All(character => char.IsAsciiLetterOrDigit(character) || character is '_' or '-');
+    }
+}
+
+internal static class SolutionPriceValidation
+{
+    public static IEnumerable<ValidationResult> Validate(decimal price, IFormFile? solutionFile)
+    {
+        if (price > 0 && solutionFile is not { Length: > 0 })
+        {
+            yield return new ValidationResult(
+                "Add a solution PDF before setting a solution price.",
+                [nameof(AdminUploadViewModel.SolutionFile)]);
         }
     }
 }

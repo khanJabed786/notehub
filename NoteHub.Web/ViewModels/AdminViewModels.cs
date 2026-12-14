@@ -111,6 +111,12 @@ public sealed class AdminNoteEditViewModel : IValidatableObject
     [Range(typeof(decimal), "0", "100000")]
     public decimal DownloadPrice { get; set; }
 
+    [Range(typeof(decimal), "0", "100000")]
+    public decimal SolutionPrice { get; set; }
+
+    [StringLength(500)]
+    public string? SolutionVideoUrl { get; set; }
+
     [StringLength(100)]
     public string? UpiId { get; set; }
 
@@ -135,7 +141,10 @@ public sealed class AdminNoteEditViewModel : IValidatableObject
 
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext) =>
         PreviousYearQuestionMetadataValidation.Validate(
-            IsPreviousYearQuestion, ExamName, ExamYear, SolutionFile);
+            IsPreviousYearQuestion, ExamName, ExamYear, SolutionFile)
+            .Concat(IsPreviousYearQuestion
+                ? YouTubeVideoUrlValidation.Validate(SolutionVideoUrl)
+                : []);
 }
 
 public sealed class BranchManagementViewModel

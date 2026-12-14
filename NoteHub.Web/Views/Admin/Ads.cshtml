@@ -9,7 +9,8 @@
     @if (TempData["StatusMessage"] is string status)
     { <div class="admin-alert success">@status</div> }
     <h2>Advertisement placements</h2>
-    <p>Use placeholders until a real Google AdSense publisher account is provided. Never enter fake IDs.</p>
+    <p>Each enabled placement can serve ads throughout the day. Disable a placement here to stop it from rendering.</p>
+    <p>Leave publisher and ad unit IDs blank until Google provides your real AdSense values. Do not enter generated or placeholder IDs; they will not serve ads.</p>
     <p class="gateway-status missing">Placements render only when the server's <code>Ads__ServingEnabled</code> setting is true. Keep it false until Google approves this site, the Privacy Policy is accurate, and any required consent setup is ready. For personalized ads in the EEA, UK, or Switzerland, configure a Google-certified TCF consent management platform in AdSense first.</p>
     @foreach (var placement in placements)
     {

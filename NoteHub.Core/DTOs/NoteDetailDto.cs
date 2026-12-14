@@ -10,6 +10,7 @@ public sealed record NoteDetailDto(
     string SubjectName,
     string SubjectSlug,
     decimal DownloadPrice,
+    decimal SolutionPrice,
     bool IsDownloadable,
     long ViewCount,
     long PurchaseCount,
@@ -18,6 +19,7 @@ public sealed record NoteDetailDto(
     bool IsPreviousYearQuestion,
     string? ExamName,
     int? ExamYear,
+    string? SolutionVideoUrl,
     IReadOnlyList<NoteAttachmentDto> Attachments);
 
 public sealed record NoteAttachmentDto(

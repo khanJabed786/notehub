@@ -23,6 +23,7 @@ public sealed class SmtpPurchaseEmailSender(
         string recipientEmail,
         string noteTitle,
         string paymentReference,
+        bool isSolutionPurchase,
         CancellationToken cancellationToken)
     {
         var settings = TryGetSettings();
@@ -39,7 +40,7 @@ public sealed class SmtpPurchaseEmailSender(
             purchaseId,
             recipientEmail,
             $"UPI payment received: {safeTitle}",
-            $"We received your UPI payment reference {safeReference} for \"{safeTitle}\".\n\nStatus: Awaiting admin verification.\n\nTrack your payment status using this private link:\n{statusUrl}\n\nThe page checks for updates automatically. After approval, it opens your download.",
+            $"We received your UPI payment reference {safeReference} for \"{safeTitle}\".\n\nStatus: Awaiting admin verification.\n\nTrack your payment status using this private link:\n{statusUrl}\n\nThe page checks for updates automatically. After approval, it opens your {(isSolutionPurchase ? "solution" : "download")}.",
             cancellationToken);
     }
 
@@ -47,6 +48,7 @@ public sealed class SmtpPurchaseEmailSender(
         Guid purchaseId,
         string recipientEmail,
         string noteTitle,
+        bool isSolutionPurchase,
         CancellationToken cancellationToken)
     {
         var settings = TryGetSettings();
@@ -57,15 +59,17 @@ public sealed class SmtpPurchaseEmailSender(
 
         var downloadUrl = new Uri(
             new Uri(settings.PublicBaseUrl),
-            $"/payment/download-access/{purchaseId:D}/file");
+            isSolutionPurchase
+                ? $"/payment/solution-access/{purchaseId:D}"
+                : $"/payment/download-access/{purchaseId:D}/file");
         var statusUrl = new Uri(new Uri(settings.PublicBaseUrl), $"/payment/upi-status/{purchaseId:D}");
         var safeTitle = noteTitle.Replace('\r', ' ').Replace('\n', ' ').Trim();
         return await SendAsync(
             settings,
             purchaseId,
             recipientEmail,
-            $"Your NoteHub download is ready: {safeTitle}",
-            $"Your UPI payment has been verified. Download your note using this link:\n\n{downloadUrl}\n\nTrack the payment status or reopen the download page here:\n{statusUrl}\n\nThis link is valid while your purchase access is active.",
+            $"Your NoteHub {(isSolutionPurchase ? "solution" : "download")} is ready: {safeTitle}",
+            $"Your UPI payment has been verified. Access your {(isSolutionPurchase ? "solution" : "note")} using this link:\n\n{downloadUrl}\n\nTrack the payment status or reopen the access page here:\n{statusUrl}\n\nThis link is valid while your purchase access is active.",
             cancellationToken);
     }
 

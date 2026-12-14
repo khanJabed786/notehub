@@ -1,0 +1,53 @@
+@model NoteHub.Core.Entities.SolutionEntitlement
+@{
+    Layout = "_Layout";
+}
+<main class="catalog-shell">
+    <section class="submission-form">
+        <p class="eyebrow">Solution purchase confirmed</p>
+        <h1>@Model.Note.Title</h1>
+        <p>Your solution access expires at @IndiaTime.ToIndiaTime(Model.ExpiresAtUtc).ToString("dd MMM yyyy, hh:mm tt 'IST'").</p>
+        @if (TempData["PaymentError"] is string error)
+        {
+            <p class="field-validation-error">@error</p>
+        }
+        @if (ViewBag.HasBuyerEmail is not true)
+        {
+            <p>Enter your email to add your personal watermark before downloading.</p>
+            <form method="post" action="/payment/purchase/@Model.PurchaseId/buyer-email">
+                @Html.AntiForgeryToken()
+                <label for="buyerEmail">Email address</label>
+                <input id="buyerEmail" name="buyerEmail" type="email" maxlength="254" required autocomplete="email" />
+                <button type="submit">Save email and continue</button>
+            </form>
+        }
+        else
+        {
+            var solutionFiles = Model.Note.Attachments.Where(x => x.IsSolution).OrderBy(x => x.SortOrder).ToList();
+            if (solutionFiles.Count == 0)
+            {
+                <p class="empty-state">The solution file is no longer available. Contact NoteHub support for assistance.</p>
+            }
+            else
+            {
+                <div class="attachment-download-list">
+                    @foreach (var file in solutionFiles)
+                    {
+                        <form method="get" action="/payment/solution-access/@Model.PurchaseId/files/@file.Id">
+                            <button type="submit">Download @file.OriginalFileName</button>
+                        </form>
+                    }
+                </div>
+            }
+        }
+        @if (ViewBag.IsLegacyIncluded is true)
+        {
+            <p>This solution was included with your earlier question-paper purchase.</p>
+        }
+        else
+        {
+            <p>This purchase unlocks solution files only, not the question paper.</p>
+        }
+        <p class="muted">Watermarks are added to each page or slide.</p>
+    </section>
+</main>

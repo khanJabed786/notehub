@@ -94,6 +94,18 @@ public sealed class DownloadEntitlementConfiguration : IEntityTypeConfiguration<
     }
 }
 
+public sealed class SolutionEntitlementConfiguration : IEntityTypeConfiguration<SolutionEntitlement>
+{
+    public void Configure(EntityTypeBuilder<SolutionEntitlement> builder)
+    {
+        builder.ToTable("SolutionEntitlements");
+        builder.HasKey(x => x.Id);
+        builder.HasIndex(x => new { x.PurchaseId, x.NoteId }).IsUnique();
+        builder.HasOne(x => x.Purchase).WithMany().HasForeignKey(x => x.PurchaseId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne(x => x.Note).WithMany().HasForeignKey(x => x.NoteId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
 public sealed class PackageEntitlementConfiguration : IEntityTypeConfiguration<PackageEntitlement>
 {
     public void Configure(EntityTypeBuilder<PackageEntitlement> builder)

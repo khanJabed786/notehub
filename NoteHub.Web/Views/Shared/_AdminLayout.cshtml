@@ -17,7 +17,8 @@
             <a class="@(currentPath.Equals("/Admin", StringComparison.OrdinalIgnoreCase) || currentPath.Equals("/Admin/Dashboard", StringComparison.OrdinalIgnoreCase) ? "active" : null)" href="/Admin">Dashboard</a>
             <a class="@(currentPath.StartsWith("/Admin/Notes", StringComparison.OrdinalIgnoreCase) ? "active" : null)" href="/Admin/Notes">Notes Management</a>
             <a class="@(currentPath.StartsWith("/Admin/Notes", StringComparison.OrdinalIgnoreCase) && Context.Request.Query["state"] == "pending" ? "active" : null)" href="/Admin/Notes?state=pending">Verify Notes</a>
-            <a class="@(currentPath.Equals("/Admin/Upload", StringComparison.OrdinalIgnoreCase) ? "active" : null)" href="/Admin/Upload">Single Upload</a>
+            <a class="@(currentPath.Equals("/Admin/Upload", StringComparison.OrdinalIgnoreCase) ? "active" : null)" href="/Admin/Upload">Upload Notes</a>
+            <a class="@(currentPath.Equals("/Admin/PyqUpload", StringComparison.OrdinalIgnoreCase) ? "active" : null)" href="/Admin/PyqUpload">Upload PYQs</a>
             <a class="@(currentPath.Equals("/Admin/BulkUpload", StringComparison.OrdinalIgnoreCase) ? "active" : null)" href="/Admin/BulkUpload">Bulk Upload</a>
             <a class="@(currentPath.StartsWith("/Admin/Submissions", StringComparison.OrdinalIgnoreCase) ? "active" : null)" href="/Admin/Submissions">Public Submissions</a>
             <a class="@(currentPath.StartsWith("/Admin/Branches", StringComparison.OrdinalIgnoreCase) ? "active" : null)" href="/Admin/Branches">Branch Management</a>

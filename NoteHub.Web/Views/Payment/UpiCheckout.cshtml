@@ -5,7 +5,7 @@
     <section class="submission-form payment-options">
         <p class="eyebrow">Pay directly by UPI</p>
         <h1>@ViewBag.Title</h1>
-        <p>Pay exactly <strong>₹@(((decimal)ViewBag.Amount).ToString("0.00"))</strong> using the UPI ID or QR below. No NoteHub platform fee is added to UPI.</p>
+        <p>Pay exactly <strong>₹@(((decimal)ViewBag.Amount).ToString("0.00"))</strong> for the @ViewBag.ProductLabel using the UPI ID or QR below. No NoteHub platform fee is added to UPI.</p>
         @if (!string.IsNullOrWhiteSpace((string?)ViewBag.UpiId))
         {
             <p><strong>UPI ID:</strong> <span id="upi-id-value">@ViewBag.UpiId</span>
@@ -22,7 +22,7 @@
             <p class="muted">This app link works only on a device with a UPI app installed. On a computer, use the UPI ID in your phone app or scan the QR with your phone. For automatic confirmation, use Razorpay checkout instead.</p>
         }
         <p id="upi-copy-status" class="muted" role="status" aria-live="polite"></p>
-        <form method="post" action="/payment/upi/submit/@ViewBag.NoteId">
+        <form method="post" action="/payment/@ViewBag.UpiSubmitAction/@ViewBag.NoteId">
             @Html.AntiForgeryToken()
             <div asp-validation-summary="All" class="validation-summary"></div>
             <label for="buyerEmail">Email address for your download link</label>

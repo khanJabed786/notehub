@@ -9,6 +9,7 @@ public sealed class Note
     public Guid SemesterId { get; set; }
     public Guid SubjectId { get; set; }
     public decimal DownloadPrice { get; set; }
+    public decimal SolutionPrice { get; set; }
     public string? UpiId { get; set; }
     public string? UpiQrImagePath { get; set; }
     public bool IsPublished { get; set; }
@@ -17,6 +18,7 @@ public sealed class Note
     public bool IsPreviousYearQuestion { get; set; }
     public string? ExamName { get; set; }
     public int? ExamYear { get; set; }
+    public string? SolutionVideoUrl { get; set; }
     public long ViewCount { get; set; }
     public long PurchaseCount { get; set; }
     public string? PrivatePdfPath { get; set; }

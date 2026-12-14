@@ -182,12 +182,13 @@ public sealed class NoteCatalogService(NoteHubDbContext db) : INoteCatalogServic
                 .Select(x => new NoteDetailDto(
                     x.Id, x.Title, x.Description, x.Branch.Name, x.Branch.Slug,
                     x.Semester.Number, x.Subject.Name, x.Subject.Slug,
-                    x.DownloadPrice, x.IsDownloadable, x.ViewCount, x.PurchaseCount,
+                    x.DownloadPrice, x.SolutionPrice, x.IsDownloadable, x.ViewCount, x.PurchaseCount,
                     x.CreatedAtUtc,
                     x.PrivatePdfPath != null,
                     x.IsPreviousYearQuestion,
                     x.ExamName,
                     x.ExamYear,
+                    x.SolutionVideoUrl,
                     x.Attachments.OrderBy(file => file.SortOrder)
                         .Select(file => new NoteAttachmentDto(
                             file.Id, file.OriginalFileName, file.ContentType, file.SortOrder, file.IsPrimaryPdf,

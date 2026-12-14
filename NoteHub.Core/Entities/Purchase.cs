@@ -13,6 +13,7 @@ public sealed class Purchase
     public Guid Id { get; set; }
     public Guid? NoteId { get; set; }
     public Guid? PackageId { get; set; }
+    public bool IsSolutionPurchase { get; set; }
     public PurchaseStatus Status { get; set; } = PurchaseStatus.Pending;
     public decimal Amount { get; set; }
     public decimal BaseAmount { get; set; }

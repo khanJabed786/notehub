@@ -59,8 +59,8 @@ public sealed class AdminController(
             .OrderByDescending(x => x.CreatedAtUtc)
             .Take(8)
             .ToListAsync(cancellationToken);
-        var r2Usage = await db.NoteAttachments.AsNoTracking()
-            .Where(x => x.StoredPath.StartsWith("r2:"))
+        var privateStorageUsage = await db.NoteAttachments.AsNoTracking()
+            .Where(x => x.StoredPath.StartsWith("cloudinary:") || x.StoredPath.StartsWith("r2:"))
             .GroupBy(x => x.UploadedByUserId)
             .Select(group => new
             {
@@ -70,65 +70,66 @@ public sealed class AdminController(
             })
             .OrderByDescending(x => x.SizeBytes)
             .ToListAsync(cancellationToken);
-        var uploaderIds = r2Usage.Where(x => x.UploaderId != null)
+        var uploaderIds = privateStorageUsage.Where(x => x.UploaderId != null)
             .Select(x => x.UploaderId!)
             .Distinct()
             .ToList();
         var uploaderNames = await userManager.Users
             .Where(x => uploaderIds.Contains(x.Id))
             .ToDictionaryAsync(x => x.Id, x => x.Email ?? x.UserName ?? "Admin", cancellationToken);
-        var r2Rows = r2Usage.Select(x => new AdminR2StorageUsageRow(
+        var storageRows = privateStorageUsage.Select(x => new AdminStorageUsageRow(
             x.UploaderId is null
                 ? "Legacy / unknown uploader"
                 : uploaderNames.GetValueOrDefault(x.UploaderId, "Deleted or unknown admin"),
             x.FileCount,
             x.SizeBytes)).ToList();
-        var legacyR2Notes = db.Notes.AsNoTracking()
-            .Where(x => x.PrivatePdfPath != null && x.PrivatePdfPath.StartsWith("r2:") &&
+        var legacyPrivateNotes = db.Notes.AsNoTracking()
+            .Where(x => x.PrivatePdfPath != null &&
+                (x.PrivatePdfPath.StartsWith("cloudinary:") || x.PrivatePdfPath.StartsWith("r2:")) &&
                 !db.NoteAttachments.Any(attachment => attachment.StoredPath == x.PrivatePdfPath));
-        var legacyFileCount = await legacyR2Notes.CountAsync(cancellationToken);
+        var legacyFileCount = await legacyPrivateNotes.CountAsync(cancellationToken);
         if (legacyFileCount > 0)
         {
-            var legacySizeBytes = await legacyR2Notes.SumAsync(x => x.PdfSizeBytes, cancellationToken);
-            r2Rows.Add(new AdminR2StorageUsageRow("Legacy / unknown uploader", legacyFileCount, legacySizeBytes));
+            var legacySizeBytes = await legacyPrivateNotes.SumAsync(x => x.PdfSizeBytes, cancellationToken);
+            storageRows.Add(new AdminStorageUsageRow("Legacy / unknown uploader", legacyFileCount, legacySizeBytes));
         }
-        ViewBag.R2StorageRows = r2Rows;
-        ViewBag.R2StorageTotalBytes = r2Rows.Sum(x => x.SizeBytes);
-        ViewBag.R2StorageFileCount = r2Rows.Sum(x => x.FileCount);
-        ViewBag.R2StorageConfigured = pdfStorage.IsR2Configured;
-        ViewBag.R2UploadEnabled = await pdfStorage.IsR2UploadEnabledAsync(cancellationToken);
+        ViewBag.PrivateStorageRows = storageRows;
+        ViewBag.PrivateStorageTotalBytes = storageRows.Sum(x => x.SizeBytes);
+        ViewBag.PrivateStorageFileCount = storageRows.Sum(x => x.FileCount);
+        ViewBag.CloudinaryConfigured = pdfStorage.IsCloudinaryConfigured;
+        ViewBag.CloudinaryUploadEnabled = await pdfStorage.IsAdminCloudinaryUploadEnabledAsync(cancellationToken);
         ViewData["Title"] = "Dashboard";
         return View();
     }
 
     [Authorize(Roles = "Admin")]
-    [HttpPost("Storage/R2")]
+    [HttpPost("Storage/Cloudinary")]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> SaveR2StorageSettings(bool enabled, CancellationToken cancellationToken)
+    public async Task<IActionResult> SaveCloudinaryStorageSettings(bool enabled, CancellationToken cancellationToken)
     {
-        if (enabled && !pdfStorage.IsR2Configured)
+        if (enabled && !pdfStorage.IsCloudinaryConfigured)
         {
             TempData["ErrorMessage"] =
-                "R2 uploads cannot be enabled until all Cloudflare R2 credentials and the bucket name are configured.";
+                "Cloudinary uploads cannot be enabled until Cloudinary credentials are configured.";
             return RedirectToAction(nameof(Dashboard));
         }
 
         await SetSiteSettingAsync(
-            PdfStorageService.R2UploadEnabledSettingKey,
+            PdfStorageService.AdminCloudinaryUploadsEnabledSettingKey,
             enabled.ToString().ToLowerInvariant(),
             cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         await auditLogs.WriteAsync(
-            enabled ? "R2UploadsEnabled" : "R2UploadsDisabled",
+            enabled ? "CloudinaryAdminUploadsEnabled" : "CloudinaryAdminUploadsDisabled",
             User.Identity?.Name,
             "StorageProvider",
-            "CloudflareR2",
-            "Existing files are retained; this setting controls new admin uploads.",
+            "Cloudinary",
+            "Existing private files remain available; this setting controls new admin uploads.",
             HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
             userManager.GetUserId(User));
         TempData["StatusMessage"] = enabled
-            ? "Cloudflare R2 admin uploads enabled."
-            : "Cloudflare R2 admin uploads paused. Existing files remain available.";
+            ? "Cloudinary admin uploads enabled."
+            : "Cloudinary admin uploads paused. Existing files remain available.";
         return RedirectToAction(nameof(Dashboard));
     }
 

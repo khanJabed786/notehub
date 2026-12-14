@@ -42,7 +42,7 @@ Do not enable `/Admin/Setup` outside Development. Create the initial administrat
 Bulk upload accepts up to 25 individual PDF files per batch. ZIP archives are not accepted. Uploaded PDFs remain private until reviewed and published.
 Subjects can be entered manually during uploads; a new name is added to the selected branch and semester, while an existing matching subject is reused. PDFs are checked for type, signature, size, and duplicate content.
 In Development, PDFs use local private storage. In non-Development environments, configure `Cloudinary:CloudName`, `Cloudinary:ApiKey`, and `Cloudinary:ApiSecret`; PDFs are stored as authenticated Cloudinary raw assets and streamed through NoteHub's protected routes. Never configure uploaded learning material as public.
-Public user submissions use Cloudinary; administrator-owned uploads use private Cloudflare R2. Admin uploads are disabled until all `CloudflareR2__AccountId`, `CloudflareR2__AccessKeyId`, `CloudflareR2__SecretAccessKey`, and `CloudflareR2__BucketName` production variables are configured. See [DEPLOYMENT.md](./DEPLOYMENT.md) for setup and watermark format/license notes.
+Public submissions and administrator uploads use private Cloudinary storage. Administrators can pause new uploads from the dashboard; uploads are disabled until Cloudinary is configured and an administrator enables them. Existing R2 files require their R2 credentials to remain configured; new R2 setup is deferred. See [DEPLOYMENT.md](./DEPLOYMENT.md) for setup and watermark format/license notes.
 
 ## Phase 5 notes library
 
@@ -93,7 +93,7 @@ Ads are displayed only for enabled placements with a valid AdSense publisher ID 
 
 ## Production storage and deployment
 
-See [DEPLOYMENT.md](./DEPLOYMENT.md) for the Azure App Service + Cloudflare Pages setup, Neon PostgreSQL configuration, Cloudinary/R2 secrets, migrations, legal-contact configuration, and backup requirements. A newly created production database does not automatically include local records or local PDF files.
+See [DEPLOYMENT.md](./DEPLOYMENT.md) for the Vercel + Cloudflare Pages setup, Neon PostgreSQL configuration, Cloudinary secrets, migrations, legal-contact configuration, and backup requirements. A newly created production database does not automatically include local records or local PDF files.
 
 ## Prerequisites
 

@@ -189,6 +189,11 @@ public sealed class CatalogController(
         await db.SaveChangesAsync(cancellationToken);
 
         ViewData["Title"] = note.Title;
+        ViewBag.SolutionVideoEmbedUrl =
+            entity.IsPreviousYearQuestion &&
+            YouTubeVideoUrlValidation.TryGetVideoId(note.SolutionVideoUrl ?? "", out var videoId)
+                ? $"https://www.youtube-nocookie.com/embed/{videoId}"
+                : null;
         ViewBag.Related = await catalog.GetRelatedNotesAsync(id, entity.SubjectId, cancellationToken);
         return View(note);
     }
@@ -202,7 +207,13 @@ public sealed class CatalogController(
     {
         var note = await db.Notes.AsNoTracking()
             .Where(x => x.Id == id && x.IsPublished)
-            .Select(x => new { x.DownloadPrice, x.IsDownloadable })
+            .Select(x => new
+            {
+                x.DownloadPrice,
+                x.SolutionPrice,
+                x.IsPreviousYearQuestion,
+                x.IsDownloadable
+            })
             .FirstOrDefaultAsync(cancellationToken);
         if (note is null)
         {
@@ -215,13 +226,15 @@ public sealed class CatalogController(
         {
             return NotFound();
         }
-        if (attachment.IsSolution && (!note.IsDownloadable || note.DownloadPrice > 0))
+        if (attachment.IsSolution &&
+            (!note.IsPreviousYearQuestion || note.SolutionPrice > 0 || !note.IsDownloadable))
         {
             return Forbid();
         }
         var canPreview = UploadFileFormatValidator.IsInlinePreviewAllowed(attachment.ContentType);
         var isAttachmentDownload = download || !canPreview;
-        if (isAttachmentDownload && (!note.IsDownloadable || note.DownloadPrice > 0))
+        if (isAttachmentDownload && (!note.IsDownloadable || note.DownloadPrice > 0) &&
+            !(attachment.IsSolution && note.SolutionPrice <= 0 && note.IsPreviousYearQuestion))
         {
             return Forbid();
         }

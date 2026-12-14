@@ -6,12 +6,12 @@
     @if (TempData["StatusMessage"] is string status)
     { <div class="admin-alert success">@status</div> }
     <h2>Bulk PDF upload</h2>
-    @if (ViewBag.R2StorageConfigured is not true)
-    { <p class="gateway-status missing">Cloudflare R2 is not configured. Admin uploads are disabled until its credentials are added to the server environment.</p> }
-    else if (ViewBag.R2UploadEnabled is true)
-    { <p class="gateway-status ready">Admin uploads are stored privately in Cloudflare R2.</p> }
+    @if (ViewBag.CloudinaryConfigured is not true)
+    { <p class="gateway-status missing">Cloudinary is not configured. Admin uploads are unavailable until its credentials are added to the server environment.</p> }
+    else if (ViewBag.CloudinaryUploadEnabled is true)
+    { <p class="gateway-status ready">Admin uploads are stored privately in Cloudinary.</p> }
     else
-    { <p class="gateway-status missing">New admin uploads are paused in the dashboard. Existing R2 files remain available.</p> }
+    { <p class="gateway-status missing">New admin uploads are paused in the dashboard. Existing files remain available.</p> }
     <form method="post" action="/Admin/BulkUpload" enctype="multipart/form-data">
         @Html.AntiForgeryToken()
         <div asp-validation-summary="All" class="validation-summary"></div>

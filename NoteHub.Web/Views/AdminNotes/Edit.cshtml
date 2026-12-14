@@ -4,10 +4,10 @@
 }
 <section class="admin-panel password-panel">
     <h2>Edit note</h2>
-    @if (ViewBag.R2StorageConfigured is not true)
-    { <p class="gateway-status missing">Cloudflare R2 is not configured. Adding or replacing admin files is disabled until credentials are added to the server environment.</p> }
-    else if (ViewBag.R2UploadEnabled is not true)
-    { <p class="gateway-status missing">New admin uploads are paused in the dashboard. Existing R2 files remain available.</p> }
+    @if (ViewBag.CloudinaryConfigured is not true)
+    { <p class="gateway-status missing">Cloudinary is not configured. Adding or replacing admin files is unavailable until credentials are added to the server environment.</p> }
+    else if (ViewBag.CloudinaryUploadEnabled is not true)
+    { <p class="gateway-status missing">New admin uploads are paused in the dashboard. Existing files remain available.</p> }
     <form method="post" action="/Admin/Notes/@ViewBag.NoteId/Edit" enctype="multipart/form-data">
         @Html.AntiForgeryToken()
         <div asp-validation-summary="All" class="validation-summary"></div>
@@ -33,6 +33,7 @@
         <input asp-for="SubjectName" maxlength="150" />
         <label asp-for="DownloadPrice">Download price (INR)</label>
         <input asp-for="DownloadPrice" type="number" min="0" max="100000" step="0.01" />
+        <span asp-validation-for="DownloadPrice" class="field-validation-error"></span>
         <label><input asp-for="IsDownloadable" /> Allow downloads</label>
         <label><input asp-for="IsVerified" /> Verified</label>
         <label><input asp-for="IsPublished" /> Published</label>
@@ -44,6 +45,12 @@
         <label asp-for="ExamYear">Exam year</label>
         <input asp-for="ExamYear" type="number" min="1950" max="2100" />
         <span asp-validation-for="ExamYear" class="field-validation-error"></span>
+        <label asp-for="SolutionPrice">Solution price (INR, 0 for free)</label>
+        <input asp-for="SolutionPrice" type="number" min="0" max="100000" step="0.01" />
+        <span asp-validation-for="SolutionPrice" class="field-validation-error"></span>
+        <label asp-for="SolutionVideoUrl">YouTube solution video (optional)</label>
+        <input asp-for="SolutionVideoUrl" type="url" maxlength="500" placeholder="https://www.youtube.com/watch?v=..." />
+        <span asp-validation-for="SolutionVideoUrl" class="field-validation-error"></span>
         <label asp-for="SolutionFile">Add or replace solution PDF</label>
         <input asp-for="SolutionFile" type="file" accept=".pdf,application/pdf" />
         <span asp-validation-for="SolutionFile" class="field-validation-error"></span>

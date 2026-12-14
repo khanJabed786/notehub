@@ -1,16 +1,18 @@
 @model NoteHub.Web.ViewModels.AdminUploadViewModel
 @{
     Layout = "_AdminLayout";
+    var isPyqUpload = ViewBag.IsPyqUpload is true;
+    var uploadUrl = isPyqUpload ? "/Admin/PyqUpload" : "/Admin/Upload";
 }
 <section class="admin-panel password-panel">
-    <h2>Upload note materials</h2>
-    @if (ViewBag.R2StorageConfigured is not true)
-    { <p class="gateway-status missing">Cloudflare R2 is not configured. Admin uploads are disabled until its credentials are added to the server environment.</p> }
-    else if (ViewBag.R2UploadEnabled is true)
-    { <p class="gateway-status ready">Admin uploads are stored privately in Cloudflare R2.</p> }
+    <h2>@(isPyqUpload ? "Upload previous-year question" : "Upload note materials")</h2>
+    @if (ViewBag.CloudinaryConfigured is not true)
+    { <p class="gateway-status missing">Cloudinary is not configured. Admin uploads are unavailable until its credentials are added to the server environment.</p> }
+    else if (ViewBag.CloudinaryUploadEnabled is true)
+    { <p class="gateway-status ready">Admin uploads are stored privately in Cloudinary.</p> }
     else
-    { <p class="gateway-status missing">New admin uploads are paused in the dashboard. Existing R2 files remain available.</p> }
-    <form method="post" action="/Admin/Upload" enctype="multipart/form-data">
+    { <p class="gateway-status missing">New admin uploads are paused in the dashboard. Existing files remain available.</p> }
+    <form method="post" action="@uploadUrl" enctype="multipart/form-data">
         @Html.AntiForgeryToken()
         <div asp-validation-summary="All" class="validation-summary"></div>
         <label asp-for="Title">Title</label>
@@ -35,22 +37,32 @@
         <label asp-for="DownloadPrice">Download price (INR)</label>
         <input asp-for="DownloadPrice" type="number" min="0" step="0.01" />
         <label><input asp-for="IsDownloadable" /> Downloadable</label>
-        <h3>Previous year question paper (optional)</h3>
-        <label><input asp-for="IsPreviousYearQuestion" /> List this material in PYQs</label>
-        <label asp-for="ExamName">Exam / board name</label>
-        <input asp-for="ExamName" maxlength="120" placeholder="e.g. University semester examination" />
-        <span asp-validation-for="ExamName" class="field-validation-error"></span>
-        <label asp-for="ExamYear">Exam year</label>
-        <input asp-for="ExamYear" type="number" min="1950" max="2100" />
-        <span asp-validation-for="ExamYear" class="field-validation-error"></span>
+        @if (isPyqUpload)
+        {
+            <h3>Question paper details</h3>
+            <label asp-for="ExamName">Exam / board name</label>
+            <input asp-for="ExamName" maxlength="120" placeholder="e.g. University semester examination" />
+            <span asp-validation-for="ExamName" class="field-validation-error"></span>
+            <label asp-for="ExamYear">Exam year</label>
+            <input asp-for="ExamYear" type="number" min="1950" max="2100" />
+            <span asp-validation-for="ExamYear" class="field-validation-error"></span>
+            <label asp-for="SolutionVideoUrl">YouTube solution video (optional)</label>
+            <input asp-for="SolutionVideoUrl" type="url" maxlength="500" placeholder="https://www.youtube.com/watch?v=..." />
+            <span asp-validation-for="SolutionVideoUrl" class="field-validation-error"></span>
+            <label asp-for="SolutionPrice">Solution price (INR, 0 for free)</label>
+            <input asp-for="SolutionPrice" type="number" min="0" max="100000" step="0.01" />
+        }
         <label asp-for="Files">Files</label>
         <input asp-for="Files" type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,.doc,.docx,.ppt,.pptx,.xls,.xlsx,application/pdf,image/*" />
         <span asp-validation-for="Files" class="field-validation-error"></span>
         <p class="muted">PDF, images, and Office files. Up to 12 files, 4 MB combined per upload. Uploaded files stay private until verified and published.</p>
-        <label asp-for="SolutionFile">Solution PDF (optional, PYQs only)</label>
-        <input asp-for="SolutionFile" type="file" accept=".pdf,application/pdf" />
-        <span asp-validation-for="SolutionFile" class="field-validation-error"></span>
-        <p class="muted">Solutions use the same private R2 storage and verification workflow as the question paper.</p>
+        @if (isPyqUpload)
+        {
+            <label asp-for="SolutionFile">Solution PDF (optional)</label>
+            <input asp-for="SolutionFile" type="file" accept=".pdf,application/pdf" />
+            <span asp-validation-for="SolutionFile" class="field-validation-error"></span>
+            <p class="muted">A priced solution requires a solution PDF. Solutions use the same private Cloudinary storage and verification workflow as the question paper.</p>
+        }
         <button type="submit">Upload for verification</button>
     </form>
 </section>

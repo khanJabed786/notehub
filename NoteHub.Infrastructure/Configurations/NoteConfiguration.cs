@@ -11,6 +11,7 @@ public sealed class NoteConfiguration : IEntityTypeConfiguration<Note>
         builder.ToTable("Notes", table =>
         {
             table.HasCheckConstraint("CK_Notes_DownloadPrice", "\"DownloadPrice\" >= 0");
+            table.HasCheckConstraint("CK_Notes_SolutionPrice", "\"SolutionPrice\" >= 0");
             table.HasCheckConstraint("CK_Notes_PublishedRequiresVerification", "NOT \"IsPublished\" OR \"IsVerified\"");
             table.HasCheckConstraint("CK_Notes_PreviousYearQuestionMetadata",
                 "NOT \"IsPreviousYearQuestion\" OR (length(trim(\"ExamName\")) > 0 AND \"ExamYear\" BETWEEN 1950 AND 2100)");
@@ -20,6 +21,8 @@ public sealed class NoteConfiguration : IEntityTypeConfiguration<Note>
         builder.Property(x => x.Description).HasMaxLength(2000);
         builder.Property(x => x.ExamName).HasMaxLength(120);
         builder.Property(x => x.DownloadPrice).HasPrecision(10, 2);
+        builder.Property(x => x.SolutionPrice).HasPrecision(10, 2);
+        builder.Property(x => x.SolutionVideoUrl).HasMaxLength(500);
         builder.Property(x => x.UpiId).HasMaxLength(100);
         builder.Property(x => x.UpiQrImagePath).HasMaxLength(300);
         builder.Property(x => x.PrivatePdfPath).HasMaxLength(500);

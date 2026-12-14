@@ -24,6 +24,8 @@ public sealed record StoredFileValidationResult(
 
 public interface IPdfStorageService
 {
+    bool IsCloudinaryConfigured { get; }
+    Task<bool> IsAdminCloudinaryUploadEnabledAsync(CancellationToken cancellationToken = default);
     bool IsR2Configured { get; }
     Task<bool> IsR2UploadEnabledAsync(CancellationToken cancellationToken = default);
     Task<PdfValidationResult> ValidateAndStoreAsync(
@@ -46,6 +48,7 @@ public interface IPdfStorageService
 public enum FileStorageTarget
 {
     UserCloudinary,
+    AdminCloudinary,
     AdminR2
 }
 
@@ -57,6 +60,7 @@ public sealed class PdfStorageService(
     IWebHostEnvironment environment,
     IHttpClientFactory httpClientFactory) : IPdfStorageService, IDisposable
 {
+    public const string AdminCloudinaryUploadsEnabledSettingKey = "Storage:AdminCloudinaryUploadsEnabled";
     public const string R2UploadEnabledSettingKey = "Storage:AdminR2UploadsEnabled";
     private const long MaxFileBytes = 25 * 1024 * 1024;
     private const long MaxPdfBytes = MaxFileBytes;
@@ -69,7 +73,26 @@ public sealed class PdfStorageService(
     private readonly R2Settings? r2Settings = CreateR2Settings(configuration);
     private readonly AmazonS3Client? r2Client = CreateR2Client(configuration);
 
+    public bool IsCloudinaryConfigured => cloudinary is not null;
     public bool IsR2Configured => r2Client is not null && r2Settings is not null;
+
+    public async Task<bool> IsAdminCloudinaryUploadEnabledAsync(CancellationToken cancellationToken = default)
+    {
+        var storedValue = await db.SiteSettings.AsNoTracking()
+            .Where(x => x.Key == AdminCloudinaryUploadsEnabledSettingKey)
+            .Select(x => x.Value)
+            .SingleOrDefaultAsync(cancellationToken);
+        if (storedValue is null)
+        {
+            return false;
+        }
+        if (!bool.TryParse(storedValue, out var enabled))
+        {
+            throw new InvalidOperationException(
+                $"The {AdminCloudinaryUploadsEnabledSettingKey} site setting must be either true or false.");
+        }
+        return enabled;
+    }
 
     public async Task<bool> IsR2UploadEnabledAsync(CancellationToken cancellationToken = default)
     {
@@ -158,6 +181,19 @@ public sealed class PdfStorageService(
                 ContentType = validation.ContentType
             }, cancellationToken);
             return new(true, hex, R2PathPrefix + objectKey, validation.ContentType, null);
+        }
+
+        if (target == FileStorageTarget.AdminCloudinary)
+        {
+            if (cloudinary is null)
+            {
+                throw new InvalidOperationException(
+                    "Admin uploads require Cloudinary. Configure Cloudinary:CloudName, ApiKey, and ApiSecret.");
+            }
+            if (!await IsAdminCloudinaryUploadEnabledAsync(cancellationToken))
+            {
+                throw new InvalidOperationException("Admin uploads to Cloudinary are disabled in the admin dashboard.");
+            }
         }
 
         if (cloudinary is not null)

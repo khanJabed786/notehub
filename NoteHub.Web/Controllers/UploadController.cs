@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -23,23 +24,61 @@ public sealed class UploadController(
     [HttpGet("Upload")]
     public async Task<IActionResult> Upload(CancellationToken cancellationToken)
     {
-        ViewData["Title"] = "Single Upload";
-        ViewBag.R2StorageConfigured = storage.IsR2Configured;
-        ViewBag.R2UploadEnabled = await storage.IsR2UploadEnabledAsync(cancellationToken);
-        ViewBag.Branches = await db.Branches.AsNoTracking().Where(x => x.IsActive).OrderBy(x => x.DisplayOrder).ToListAsync(cancellationToken);
-        ViewBag.Semesters = await db.Semesters.AsNoTracking().Include(x => x.Branch)
-            .Where(x => x.IsActive && x.Branch.IsActive).OrderBy(x => x.Number).ToListAsync(cancellationToken);
+        ViewBag.IsPyqUpload = false;
+        ViewData["Title"] = "Upload notes";
+        await LoadUploadOptionsAsync(cancellationToken);
         return View(new AdminUploadViewModel());
+    }
+
+    [HttpGet("PyqUpload")]
+    public async Task<IActionResult> PyqUpload(CancellationToken cancellationToken)
+    {
+        ViewBag.IsPyqUpload = true;
+        ViewData["Title"] = "Upload PYQ";
+        await LoadUploadOptionsAsync(cancellationToken, true);
+        return View("Upload", new AdminUploadViewModel());
     }
 
     [HttpPost("Upload")]
     [ValidateAntiForgeryToken]
     [RequestSizeLimit(90 * 1024 * 1024)]
-    public async Task<IActionResult> Upload(AdminUploadViewModel model, CancellationToken cancellationToken)
+    public Task<IActionResult> Upload(AdminUploadViewModel model, CancellationToken cancellationToken) =>
+        UploadCoreAsync(model, false, cancellationToken);
+
+    [HttpPost("PyqUpload")]
+    [ValidateAntiForgeryToken]
+    [RequestSizeLimit(90 * 1024 * 1024)]
+    public Task<IActionResult> PyqUpload(AdminUploadViewModel model, CancellationToken cancellationToken) =>
+        UploadCoreAsync(model, true, cancellationToken);
+
+    private async Task<IActionResult> UploadCoreAsync(
+        AdminUploadViewModel model,
+        bool isPyqUpload,
+        CancellationToken cancellationToken)
     {
-        if (!storage.IsR2Configured || !await storage.IsR2UploadEnabledAsync(cancellationToken))
+        model.IsPreviousYearQuestion = isPyqUpload;
+        if (!isPyqUpload)
         {
-            ModelState.AddModelError(nameof(model.Files), "Admin uploads are paused because Cloudflare R2 is not configured or has been disabled in the admin dashboard.");
+            model.ExamName = null;
+            model.ExamYear = null;
+            model.SolutionFile = null;
+            model.SolutionPrice = 0;
+            model.SolutionVideoUrl = null;
+        }
+        ViewBag.IsPyqUpload = isPyqUpload;
+        ViewBag.CloudinaryConfigured = storage.IsCloudinaryConfigured;
+        ViewBag.CloudinaryUploadEnabled = await storage.IsAdminCloudinaryUploadEnabledAsync(cancellationToken);
+        ViewData["Title"] = isPyqUpload ? "Upload PYQ" : "Upload notes";
+        AddValidationErrors(PreviousYearQuestionMetadataValidation.Validate(
+            isPyqUpload, model.ExamName, model.ExamYear, model.SolutionFile));
+        if (isPyqUpload)
+        {
+            AddValidationErrors(YouTubeVideoUrlValidation.Validate(model.SolutionVideoUrl));
+            AddValidationErrors(SolutionPriceValidation.Validate(model.SolutionPrice, model.SolutionFile));
+        }
+        if (!storage.IsCloudinaryConfigured || !await storage.IsAdminCloudinaryUploadEnabledAsync(cancellationToken))
+        {
+            ModelState.AddModelError(nameof(model.Files), "Admin uploads are paused because Cloudinary is not configured or has been disabled in the admin dashboard.");
         }
         if (model.Files.Count == 0)
         {
@@ -47,13 +86,8 @@ public sealed class UploadController(
         }
         if (!ModelState.IsValid)
         {
-            ViewData["Title"] = "Single Upload";
-            ViewBag.R2StorageConfigured = storage.IsR2Configured;
-            ViewBag.R2UploadEnabled = await storage.IsR2UploadEnabledAsync(cancellationToken);
-            ViewBag.Branches = await db.Branches.AsNoTracking().Where(x => x.IsActive).ToListAsync(cancellationToken);
-            ViewBag.Semesters = await db.Semesters.AsNoTracking().Include(x => x.Branch)
-                .Where(x => x.IsActive && x.Branch.IsActive).ToListAsync(cancellationToken);
-            return View(model);
+            await LoadUploadOptionsAsync(cancellationToken, isPyqUpload);
+            return View("Upload", model);
         }
 
         var resolvedSubject = await subjectResolver.ResolveAsync(
@@ -61,15 +95,15 @@ public sealed class UploadController(
         if (resolvedSubject.Subject is null)
         {
             ModelState.AddModelError(nameof(model.SubjectName), resolvedSubject.Error!);
-            await LoadUploadOptionsAsync(cancellationToken);
-            return View(model);
+            await LoadUploadOptionsAsync(cancellationToken, isPyqUpload);
+            return View("Upload", model);
         }
 
         var files = await fileProcessor.ProcessAsync(
             model.Files,
             false,
             cancellationToken,
-            FileStorageTarget.AdminR2);
+            FileStorageTarget.AdminCloudinary);
         if (!files.IsValid)
         {
             if (resolvedSubject.IsNew)
@@ -77,9 +111,8 @@ public sealed class UploadController(
                 db.Subjects.Remove(resolvedSubject.Subject);
             }
             ModelState.AddModelError(nameof(model.Files), files.Error ?? "File validation failed.");
-            ViewData["Title"] = "Single Upload";
-            await LoadUploadOptionsAsync(cancellationToken);
-            return View(model);
+            await LoadUploadOptionsAsync(cancellationToken, isPyqUpload);
+            return View("Upload", model);
         }
 
         PreparedNoteFilesResult? solutionFiles = null;
@@ -91,7 +124,7 @@ public sealed class UploadController(
                     [model.SolutionFile],
                     false,
                     cancellationToken,
-                    FileStorageTarget.AdminR2);
+                    FileStorageTarget.AdminCloudinary);
             }
             catch
             {
@@ -108,9 +141,8 @@ public sealed class UploadController(
                 }
                 ModelState.AddModelError(nameof(model.SolutionFile),
                     solutionFiles.Error ?? "The solution must be a valid PDF.");
-                ViewData["Title"] = "Single Upload";
-                await LoadUploadOptionsAsync(cancellationToken);
-                return View(model);
+                await LoadUploadOptionsAsync(cancellationToken, isPyqUpload);
+                return View("Upload", model);
             }
         }
 
@@ -125,12 +157,14 @@ public sealed class UploadController(
             SemesterId = model.SemesterId,
             SubjectId = resolvedSubject.Subject.Id,
             DownloadPrice = model.DownloadPrice,
+            SolutionPrice = isPyqUpload ? model.SolutionPrice : 0m,
+            SolutionVideoUrl = isPyqUpload ? model.SolutionVideoUrl?.Trim() : null,
             IsPublished = false,
             IsVerified = false,
             IsDownloadable = model.IsDownloadable,
-            IsPreviousYearQuestion = model.IsPreviousYearQuestion,
-            ExamName = model.IsPreviousYearQuestion ? model.ExamName?.Trim() : null,
-            ExamYear = model.IsPreviousYearQuestion ? model.ExamYear : null,
+            IsPreviousYearQuestion = isPyqUpload,
+            ExamName = isPyqUpload ? model.ExamName?.Trim() : null,
+            ExamYear = isPyqUpload ? model.ExamYear : null,
             PrivatePdfPath = primaryPdf?.StoredPath,
             Sha256 = primaryPdf?.Sha256,
             PdfSizeBytes = primaryPdf?.SizeBytes ?? 0,
@@ -351,8 +385,8 @@ public sealed class UploadController(
     public async Task<IActionResult> BulkUpload(CancellationToken cancellationToken)
     {
         ViewData["Title"] = "Bulk Upload";
-        ViewBag.R2StorageConfigured = storage.IsR2Configured;
-        ViewBag.R2UploadEnabled = await storage.IsR2UploadEnabledAsync(cancellationToken);
+        ViewBag.CloudinaryConfigured = storage.IsCloudinaryConfigured;
+        ViewBag.CloudinaryUploadEnabled = await storage.IsAdminCloudinaryUploadEnabledAsync(cancellationToken);
         return View(await LoadBulkUploadOptionsAsync(new BulkUploadViewModel(), cancellationToken));
     }
 
@@ -361,9 +395,9 @@ public sealed class UploadController(
     [RequestSizeLimit(110 * 1024 * 1024)]
     public async Task<IActionResult> BulkUpload(BulkUploadViewModel model, CancellationToken cancellationToken)
     {
-        if (!storage.IsR2Configured || !await storage.IsR2UploadEnabledAsync(cancellationToken))
+        if (!storage.IsCloudinaryConfigured || !await storage.IsAdminCloudinaryUploadEnabledAsync(cancellationToken))
         {
-            ModelState.AddModelError(nameof(model.Files), "Admin uploads are paused because Cloudflare R2 is not configured or has been disabled in the admin dashboard.");
+            ModelState.AddModelError(nameof(model.Files), "Admin uploads are paused because Cloudinary is not configured or has been disabled in the admin dashboard.");
         }
         if (model.Files.Count == 0)
         {
@@ -423,7 +457,7 @@ public sealed class UploadController(
                     file,
                     false,
                     cancellationToken,
-                    FileStorageTarget.AdminR2);
+                    FileStorageTarget.AdminCloudinary);
                 if (!validation.IsValid)
                 {
                     item.Status = validation.Error?.Contains("SHA-256", StringComparison.OrdinalIgnoreCase) == true
@@ -486,11 +520,27 @@ public sealed class UploadController(
         return User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? "unknown";
     }
 
-    private async Task LoadUploadOptionsAsync(CancellationToken cancellationToken)
+    private void AddValidationErrors(IEnumerable<ValidationResult> validationResults)
     {
-        ViewData["Title"] = "Single Upload";
-        ViewBag.R2StorageConfigured = storage.IsR2Configured;
-        ViewBag.R2UploadEnabled = await storage.IsR2UploadEnabledAsync(cancellationToken);
+        foreach (var result in validationResults)
+        {
+            var members = result.MemberNames.DefaultIfEmpty("");
+            foreach (var member in members)
+            {
+                if (!ModelState.TryGetValue(member, out var entry) || entry.Errors.Count == 0)
+                {
+                    ModelState.AddModelError(member, result.ErrorMessage ?? "The submitted value is invalid.");
+                }
+            }
+        }
+    }
+
+    private async Task LoadUploadOptionsAsync(CancellationToken cancellationToken, bool isPyqUpload = false)
+    {
+        ViewBag.IsPyqUpload = isPyqUpload;
+        ViewData["Title"] = isPyqUpload ? "Upload PYQ" : "Upload notes";
+        ViewBag.CloudinaryConfigured = storage.IsCloudinaryConfigured;
+        ViewBag.CloudinaryUploadEnabled = await storage.IsAdminCloudinaryUploadEnabledAsync(cancellationToken);
         ViewBag.Branches = await db.Branches.AsNoTracking().Where(x => x.IsActive).OrderBy(x => x.DisplayOrder).ToListAsync(cancellationToken);
         ViewBag.Semesters = await db.Semesters.AsNoTracking().Include(x => x.Branch)
             .Where(x => x.IsActive && x.Branch.IsActive).OrderBy(x => x.Number).ToListAsync(cancellationToken);
@@ -498,8 +548,8 @@ public sealed class UploadController(
 
     private async Task<BulkUploadViewModel> LoadBulkUploadOptionsAsync(BulkUploadViewModel model, CancellationToken cancellationToken)
     {
-        ViewBag.R2StorageConfigured = storage.IsR2Configured;
-        ViewBag.R2UploadEnabled = await storage.IsR2UploadEnabledAsync(cancellationToken);
+        ViewBag.CloudinaryConfigured = storage.IsCloudinaryConfigured;
+        ViewBag.CloudinaryUploadEnabled = await storage.IsAdminCloudinaryUploadEnabledAsync(cancellationToken);
         model.Branches = await db.Branches.AsNoTracking().Where(x => x.IsActive).OrderBy(x => x.DisplayOrder).ToListAsync(cancellationToken);
         model.Semesters = await db.Semesters.AsNoTracking().Include(x => x.Branch)
             .Where(x => x.IsActive && x.Branch.IsActive).OrderBy(x => x.Number).ToListAsync(cancellationToken);

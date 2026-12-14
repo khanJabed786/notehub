@@ -131,9 +131,9 @@ public class HomeController : Controller
 
     private void SetLegalContactDetails()
     {
-        ViewBag.OperatorName = _configuration["Legal:OperatorName"];
-        ViewBag.PostalAddress = _configuration["Legal:PostalAddress"];
-        ViewBag.GrievanceOfficerName = _configuration["Legal:GrievanceOfficerName"];
+        ViewBag.OperatorName = _configuration["Legal:OperatorName"] ?? "NoteHubmu";
+        ViewBag.PostalAddress = _configuration["Legal:PostalAddress"] ?? "Thane, Maharashtra, Mumbai";
+        ViewBag.GrievanceOfficerName = _configuration["Legal:GrievanceOfficerName"] ?? "Admin";
         ViewBag.GrievanceEmail = _configuration["Legal:GrievanceEmail"];
         ViewBag.GrievanceAddress = _configuration["Legal:GrievanceAddress"];
     }
