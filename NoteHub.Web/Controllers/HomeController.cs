@@ -72,6 +72,8 @@ public class HomeController : Controller
         return View();
     }
 
+    [HttpGet("/privacy")]
+    [HttpGet("/Home/Privacy")]
     public IActionResult Privacy()
     {
         SetLegalContactDetails();
