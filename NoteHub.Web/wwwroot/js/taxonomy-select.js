@@ -14,7 +14,9 @@ if (branchSelect && semesterSelect) {
     };
 
     const updateSemesters = () => {
-        filterOptions(semesterSelect, option => option.dataset.branch === branchSelect.value);
+        const selectedBranch = branchSelect.value;
+        filterOptions(semesterSelect, option =>
+            !selectedBranch || option.dataset.branch === selectedBranch);
     };
 
     branchSelect.addEventListener("change", updateSemesters);
